@@ -1,0 +1,68 @@
+/// An optional PNG cache for catalogs that ship a HEIF picture alone.
+/// The conversion happens on the build machine. A simulator can only
+/// read the result, so it never has to start a process or load a codec.
+/// Cache keys do not depend on a bundle's path or on the asset's name.
+namespace catalog_heif
+
+pub fn key(file: [u8]) -> str {
+    let hex = "0123456789abcdef"
+    let out: Vec<u8> = []
+    for v in std.crypto.sha256(file) {
+        out.push(hex.byte((v >> 4).to_u64()))
+        out.push(hex.byte((v & 15).to_u64()))
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+/// Used by scripts/cache-heif.py with a new temporary directory. Read
+/// the catalog as data without starting the app, even for nested bundles.
+pub fn collect(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if args.len() != 3 {
+        std.sys.Stdio.eprintln("usage: vamp catalog-heif Assets.car DIRECTORY")
+        return 2
+    }
+    let car = std.sys.Fs.read(args[1])?
+    let sources = draw.catalog.heif_files({ at, n =>
+        let start = std.num.min(at, car.len())
+        let count = std.num.min(n, car.len() - start)
+        std.slice.to_vec(car.view_of()[start..(start + count)])
+    }) catch {
+        _ => {
+            std.sys.Stdio.eprintln("vamp: cannot read catalog ${args[1]}")
+            return 1
+        }
+    }
+    for file in sources { std.sys.Fs.write(std.path.join(args[2], "${key(file)}.heic"), file)? }
+    0
+}
+
+/// Reject a partial or unreadable cache entry before handing it to a
+/// CGImage. Keep the original rendition's scale and template mode.
+priv fn picture(move png: Vec<u8>, scale: f64, mode: draw.catalog.Mode) -> Option<draw.catalog.Asset> {
+    if png.is_empty() { return .None }
+    let m = draw.read_png(png) catch { _ => return .None }
+    .Some(.Picture { file: png, w: m.w, h: m.h, scale, mode, cut: .None })
+}
+
+pub fn prepared(file: [u8], scale: f64, mode: draw.catalog.Mode) -> draw.catalog.Asset needs { std.Unsafe, k.Sys } {
+    let at = k.Sys.getenv(std.bytes.of_str("VAMP_HEIF_CACHE\0"))
+    if at != 0 {
+        let folder = k.cstr(at)
+        if !folder.is_empty() {
+            let png = uikit.read_file(std.path.join(folder, "${key(file)}.png"))
+            if picture(move png, scale, mode) is .Some(image) { return image }
+        }
+    }
+    .Unknown("HEIF")
+}
+
+test "a prepared HEIF asset retains the scale and template mode" {
+    let png = draw.write_png([12, 34, 56, 255, 0, 0, 0, 0], 2, 1)
+    let .Some(.Picture { file, scale, w, h, mode, cut }) = picture(move png, 3.0, .Template) else { fail draw.Malformed {} }
+    assert w == 2 && h == 1 && scale == 3.0 && mode == .Template && cut is .None
+    let result = draw.read_picture(file)?
+    assert std.slice.eq(result.pixels, [12, 34, 56, 255, 0, 0, 0, 0])
+    assert picture([], 1.0, .Original) is .None
+    assert picture([137, 80, 78, 71], 1.0, .Original) is .None
+    assert key([1, 2, 3]).len() == 64 && key([1, 2, 3]) != key([1, 2, 4])
+}

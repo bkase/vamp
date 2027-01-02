@@ -1,5 +1,6 @@
 /// Catalogs are made here, byte by byte, because Apple's tool is not on this machine. That real ones
 /// are read right was seen with the released files of open apps, whose pictures are public.
+/// Modified to check catalogs with HEIF sources.
 namespace draw.catalog
 
 /// A catalog in the making. Block 0 is always empty.
@@ -211,6 +212,61 @@ test "a small picture is a part of a large one" {
     // It is counted from the bottom in the file, and from the top here.
     assert cut == .Some(Cut { x: 1, y: 1, w: 2, h: 1 })
     assert is_one(file) && size(file) == .Some((3, 2))
+}
+
+/// A catalog thinned for one device can omit all fallback bitmaps.
+test "a HEIF catalog picture without a fallback remembers its scale and mode" {
+    let m = Maker.new()
+    name(mut m, "Bands", 17)
+    let bytes = joined([large([20]), std.bytes.of_str("ftypheic"), [0, 0, 0, 0], std.bytes.of_str("heic")])
+    let raw = joined([std.bytes.of_str("DWAR"), little([0, bytes.len()]), bytes.clone()])
+    draw_one(mut m, [0, 3, 0, 85, 181, 17], made(0, 0, 300, "FIEH", 8, 12, [], raw))
+    let car = m.file()
+    let .Some(.Heif { file, scale, mode }) = found(car, "Bands", false)? else { fail draw.Malformed {} }
+    assert scale == 3.0 && mode == .Template && std.slice.eq(file, bytes)
+    let sources = heif_files({ at, n => some(car, at, n) })?
+    assert sources.len() == 1 && std.slice.eq(sources[0], bytes)
+}
+
+test "a readable picture still takes precedence over a HEIF source" {
+    let m = Maker.new()
+    name(mut m, "Patterns", 12)
+    let bytes = joined([large([20]), std.bytes.of_str("ftypheic"), [0, 0, 0, 0], std.bytes.of_str("heic")])
+    let raw = joined([std.bytes.of_str("DWAR"), little([0, bytes.len()]), bytes])
+    draw_one(mut m, [0, 3, 0, 85, 181, 12], made(0, 0, 300, "FIEH", 0, 12, [], raw))
+    draw_one(mut m, [0, 2, 0, 85, 181, 12], made(1, 1, 200, "BGRA", 0, 12, [], bitmap(0, [4, 3, 2, 255])))
+    let .Some(.Picture { w, h, scale, .. }) = found(m.file(), "Patterns", false)? else { fail draw.Malformed {} }
+    assert w == 1 && h == 1 && scale == 2.0
+}
+
+test "HEIF appearance selection also works for a compressed file" {
+    let m = Maker.new()
+    name(mut m, "Labels", 7)
+    for appearance in [0u64, 1] {
+        let file = joined([large([20]), std.bytes.of_str("ftypheic"), large([appearance]), std.bytes.of_str("heic")])
+        let packed = joined([std.bytes.of_str("bvx-"), little([file.len()]), file, std.bytes.of_str("bvx$$")])
+        let raw = joined([std.bytes.of_str("DWAR"), little([1, packed.len()]), packed])
+        draw_one(mut m, [appearance, 2, 0, 85, 181, 7], made(0, 0, 200, "FIEH", 0, 12, [], raw))
+    }
+    let car = m.file()
+    let files = heif_files({ at, n => some(car, at, n) })?
+    assert files.len() == 2
+    for dark in [false, true] {
+        let .Some(.Heif { file, scale, .. }) = found(car, "Labels", dark)? else { fail draw.Malformed {} }
+        assert scale == 2.0 && file.len() == 20 && (file[15] == 1) == dark
+    }
+}
+
+test "a HEIF data asset is not a catalog picture" {
+    let m = Maker.new()
+    name(mut m, "File", 3)
+    let bytes = joined([large([20]), std.bytes.of_str("ftypheic"), [0, 0, 0, 0], std.bytes.of_str("heic")])
+    let raw = joined([std.bytes.of_str("DWAR"), little([0, bytes.len()]), bytes.clone()])
+    draw_one(mut m, [0, 0, 0, 85, 181, 3], made(0, 0, 0, "FIEH", 0, 1000, [], raw))
+    let file = m.file()
+    let .Some(.Data { file: original, .. }) = found(file, "File", false)? else { fail draw.Malformed {} }
+    assert std.slice.eq(original, bytes)
+    assert heif_files({ at, n => some(file, at, n) })?.is_empty()
 }
 
 test "kinds nobody here can read have a name" {

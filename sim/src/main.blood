@@ -1,4 +1,5 @@
 /// vamp: runs compiled mobile apps on Linux.
+/// Modified to collect HEIF catalog sources for offline preparation.
 namespace vamp
 
 pub struct Usage {}
@@ -378,6 +379,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
                     for op in made.ops { ops.push(op.clone()) }
                     if fonts.shoot(draw.List { width: made.w.to_f32(), height: made.h.to_f32(), ops }, made.files, args[3], scale.to_f32()) { 0 } else { 1 }
                 }
+                "catalog-heif" => catalog_heif.collect(args)?
                 "stubs" => {
                     std.sys.write_text(args[1], stub_library(if args.len() > 2 { args[2] } else { "" }))?
                     0

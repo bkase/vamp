@@ -318,6 +318,26 @@ Use your own build command and source folder in the same way.
 `--only Class/test`, `--skip`, and `--json` for programs. UI tests (`XCUIApplication`) drive the app in a
 `vamp daemon`: they find elements, tap, drag, type and take screenshots.
 
+### Prepare HEIF-only asset catalogs
+
+When Xcode builds for one device, a catalog can contain a HEIF image with no alternate
+bitmap. If vamp reports an unsupported HEIF asset, run this on the build Mac.
+
+```sh
+python3 -I scripts/cache-heif.py MyApp.app --output build/heif
+VAMP_HEIF_CACHE="$PWD/build/heif" ./build/vamp serve MyApp.app
+```
+
+The script uses `build/vamp` (override with `--vamp`) to read the app’s catalogs and
+macOS `sips` to convert their HEIF pictures to PNG. It leaves the app untouched.
+For Linux, copy the cache with the app and set `VAMP_HEIF_CACHE` to the new path.
+Treat this directory like the app itself. It contains copies of its pictures.
+
+Run the script again when the images change. Cache entries are named by the digest
+of the original bytes, so existing entries for other builds can coexist. A readable
+rendition in the catalog still takes precedence. This applies to named images in
+`Assets.car`. It does not decode HEIF files loaded directly from disk or the network.
+
 ### See what is missing
 
 `./build/vamp missing MyApp.app` lists what an app imports that is not written yet. Such a function
