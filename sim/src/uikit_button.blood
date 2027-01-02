@@ -1,6 +1,7 @@
 /// UIButton, its configurations, and the backgrounds they share with table cells. A button shows
 /// its title and picture in a label and an image view of its own, as UIKit's does, so that
 /// `titleLabel` and `imageView` can be asked for.
+/// Modified to support the four glass configurations.
 namespace uikit
 
 // UIButton, after the control's fields.
@@ -77,15 +78,21 @@ const PLAIN: u64 = 0
 const GRAY: u64 = 1
 const TINTED: u64 = 2
 const FILLED: u64 = 3
+const BUTTON_GLASS: u64 = 4
+const CLEAR_GLASS: u64 = 5
+const PROMINENT_GLASS: u64 = 6
+const PROMINENT_CLEAR: u64 = 7
+
+priv fn glass_button_style(style: u64) -> bool { style >= BUTTON_GLASS && style <= PROMINENT_CLEAR }
 
 @derive(Copy, Eq)
 pub enum ButtonFn {
     New, NewWithAction, NewConfigured, NewSystemImage, NewSystem, SetTitle, SetInk, SetImage, SetRich, SetBack, SetShadow, SetSymbol, Title, Ink, ImageFor, Rich, BackFor, NowTitle, NowInk,
-    NowImage, NowRich, Label, Picture, Type, Config, SetConfig, UpdateNow, ConfigStyle, ConfigDealloc, ConfigCopy, Updated, BackNew, BackIn, BackColor, BackLine, BackUsual, UsualInsets, Same, ConfigInsets, SetConfigInsets, Rounds, SetRounds
+    NowImage, NowRich, Label, Picture, Type, Config, SetConfig, UpdateNow, ConfigStyle(u64), ConfigDealloc, ConfigCopy, Updated, BackNew, BackIn, BackColor, BackLine, BackUsual, UsualInsets, Same, ConfigInsets, SetConfigInsets, Rounds, SetRounds
     TitleOf, SetTitleOf, RichOf, SetRichOf
 }
 
-const BUTTON_TABLE: [(str, ButtonFn); 71] = [
+const BUTTON_TABLE: [(str, ButtonFn); 75] = [
     ("-[UIButtonConfiguration contentInsets]", .ConfigInsets)
     ("-[UIButtonConfiguration setContentInsets:]", .SetConfigInsets)
     ("-[UIBackgroundConfiguration cornerRadius]", .Rounds)
@@ -118,14 +125,18 @@ const BUTTON_TABLE: [(str, ButtonFn); 71] = [
     ("-[UIButton setConfiguration:]", .SetConfig)
     ("-[UIButton setNeedsUpdateConfiguration]", .Updated)
     ("-[UIButton updateConfiguration]", .UpdateNow)
-    ("+[UIButtonConfiguration plainButtonConfiguration]", .ConfigStyle)
-    ("+[UIButtonConfiguration grayButtonConfiguration]", .ConfigStyle)
-    ("+[UIButtonConfiguration tintedButtonConfiguration]", .ConfigStyle)
-    ("+[UIButtonConfiguration filledButtonConfiguration]", .ConfigStyle)
-    ("+[UIButtonConfiguration borderlessButtonConfiguration]", .ConfigStyle)
-    ("+[UIButtonConfiguration borderedButtonConfiguration]", .ConfigStyle)
-    ("+[UIButtonConfiguration borderedTintedButtonConfiguration]", .ConfigStyle)
-    ("+[UIButtonConfiguration borderedProminentButtonConfiguration]", .ConfigStyle)
+    ("+[UIButtonConfiguration plainButtonConfiguration]", .ConfigStyle(PLAIN))
+    ("+[UIButtonConfiguration grayButtonConfiguration]", .ConfigStyle(GRAY))
+    ("+[UIButtonConfiguration tintedButtonConfiguration]", .ConfigStyle(TINTED))
+    ("+[UIButtonConfiguration filledButtonConfiguration]", .ConfigStyle(FILLED))
+    ("+[UIButtonConfiguration borderlessButtonConfiguration]", .ConfigStyle(PLAIN))
+    ("+[UIButtonConfiguration borderedButtonConfiguration]", .ConfigStyle(GRAY))
+    ("+[UIButtonConfiguration borderedTintedButtonConfiguration]", .ConfigStyle(TINTED))
+    ("+[UIButtonConfiguration borderedProminentButtonConfiguration]", .ConfigStyle(FILLED))
+    ("+[UIButtonConfiguration glassButtonConfiguration]", .ConfigStyle(BUTTON_GLASS))
+    ("+[UIButtonConfiguration clearGlassButtonConfiguration]", .ConfigStyle(CLEAR_GLASS))
+    ("+[UIButtonConfiguration prominentGlassButtonConfiguration]", .ConfigStyle(PROMINENT_GLASS))
+    ("+[UIButtonConfiguration prominentClearGlassButtonConfiguration]", .ConfigStyle(PROMINENT_CLEAR))
     ("-[UIButtonConfiguration updatedConfigurationForButton:]", .Same)
     ("-[UIButtonConfiguration dealloc]", .ConfigDealloc)
     ("-[UIButtonConfiguration copyWithZone:]", .ConfigCopy)
@@ -289,8 +300,10 @@ priv fn button_ink(b: u64) -> u32 needs { guest.App } {
     if c != 0 {
         if off { return named_word("tertiaryLabel", b) }
         if k.r64(c + BC_FORE) != 0 { return word(k.r64(c + BC_FORE), dark) }
-        if k.r64(c + BC_STYLE) == FILLED { return 0xffffffff }
+        let style = k.r64(c + BC_STYLE)
+        if style == FILLED || style == PROMINENT_GLASS { return 0xffffffff }
         if k.r64(b + BT_ROLE) == 3 { return named_word("systemRed", b) }
+        if glass_button_style(style) { return named_word("label", b) }
         return tint_word(b)
     }
     let own = face_now(b, FACE_INK)
@@ -337,8 +350,11 @@ priv fn button_back(b: u64) -> u32 needs { guest.App } {
 }
 /// The color a configured button has by itself.
 priv fn usual_back(b: u64, c: u64, style: u64) -> u32 needs { guest.App } {
+    if style == BUTTON_GLASS || style == CLEAR_GLASS { return 0 }
+    if style == PROMINENT_CLEAR && (k.r64(c + BC_BACK) == 0 || k.r64(b + CT_ENABLED) == 0) { return 0 }
     if style == PLAIN && k.r64(c + BC_BACK) == 0 { return 0 }
     if k.r64(b + CT_ENABLED) == 0 { return named_word("tertiarySystemFill", b) }
+    if style == PROMINENT_GLASS && k.r64(c + BC_BACK) == 0 && shown_tint(b) == named("tint") { return swiftui.styles.glass_blue(is_dark(b)) }
     let base = if k.r64(c + BC_BACK) != 0 { word_in(k.r64(c + BC_BACK), b) } else if style == GRAY { named_word("secondarySystemFill", b) } else { tint_word(b) }
     if style == TINTED && k.r64(c + BC_BACK) == 0 { color.fade(base, 0.18) } else { base }
 }
@@ -642,6 +658,24 @@ priv fn mark_ops(b: u64, r: geo.Rect, faint: f64) -> Vec<draw.Op> needs { guest.
 
 priv fn circle_of(area: geo.Rect) -> geo.Rect { geo.rect(area.x + (area.w - CLOSE_SIZE) / 2.0, area.y + (area.h - CLOSE_SIZE) / 2.0, CLOSE_SIZE, CLOSE_SIZE) }
 
+/// The same glass as a SwiftUI pane, with two more choices for prominent buttons.
+/// The curves for prominent clear were measured on the iOS 27 Simulator.
+priv fn button_glass(style: u64, box: geo.Rect, radius: f64, ink: u32, b: u64) -> Vec<draw.Op> needs { guest.App } {
+    let dark = is_dark(b)
+    let outline = path.new()
+    let corner = std.num.min(radius, std.num.min(box.w, box.h) / 2.0)
+    outline.add_round_rect(box, corner, corner)
+    if style == PROMINENT_GLASS || (style == PROMINENT_CLEAR && ink != 0) {
+        return swiftui.styles.prominent_glass(outline, dark, ink, k.r64(b + CT_ENABLED) != 0)
+    }
+    let look = swiftui.styles.liquid_glass(style != BUTTON_GLASS, dark, std.num.min(box.w, box.h))
+    if style == PROMINENT_CLEAR {
+        look.paint = if dark { .Glass { blur: 1.2, vivid: 0.72, zoom: 1.0, curve: [0.175, 0.356, 0.532, 0.710, 0.831] } }
+            else { .Glass { blur: 1.2, vivid: 0.89, zoom: 1.0, curve: [0.150, 0.358, 0.570, 0.778, 0.915] } }
+    }
+    swiftui.styles.paint(outline, false, look)
+}
+
 /// What is behind a button's title: a configuration's background, or the app's picture.
 priv fn button_ops(b: u64) -> Vec<draw.Op> needs { guest.App } {
     let r = bounds_of(b)
@@ -651,7 +685,7 @@ priv fn button_ops(b: u64) -> Vec<draw.Op> needs { guest.App } {
     if c == 0 { return if k.r64(b + BT_TYPE) == CLOSE { [bar(circle_of(r.within(button_insets(b))), CLOSE_SIZE / 2.0, named_word("tertiarySystemFill", b))] } else { [] } }
     let ink = button_back(b)
     let faint = if k.r64(b + CT_LIT) != 0 { pressed_strength(b) } else { 1.0 }
-    if faint < 1.0 { ink = color.fade(ink, faint) }
+    if faint < 1.0 && !glass_button_style(k.r64(c + BC_STYLE)) { ink = color.fade(ink, faint) }
     let own = k.r64(c + BC_BACKGROUND)
     // Dynamic, small, medium, large and capsule corners; fixed ones say how round they are.
     let radius: f64 = match k.r64(c + BC_CORNERS) {
@@ -667,7 +701,9 @@ priv fn button_ops(b: u64) -> Vec<draw.Op> needs { guest.App } {
         }
     }
     let corners = k.r64(c + BC_CORNERS)
-    let out = background_ops(own, geo.rect(0.0, 0.0, r.w, r.h), radius, corners > 0 && corners < 5 || corners == 0 && own != 0 && k.rf64(own + BG_RADIUS) == DYNAMIC_CORNER, [true, true, true, true], ink, b)
+    let area = geo.rect(0.0, 0.0, r.w, r.h)
+    let firm = corners > 0 && corners < 5 || corners == 0 && own != 0 && k.rf64(own + BG_RADIUS) == DYNAMIC_CORNER
+    let out = background_ops(own, area, radius, firm, [true, true, true, true], ink, b, k.r64(c + BC_STYLE))
     if has_mark(b) { for op in mark_ops(b, r, faint) { out.push(op.clone()) } }
     out
 }
@@ -696,7 +732,7 @@ priv fn new_button_config(style: u64) -> u64 needs { std.Unsafe, k.Sys } {
     let c = part.new("UIButtonConfiguration")
     k.w64(c + BC_STYLE, style)
     k.w64(c + BC_SIDE, 2)
-    k.w64(c + BC_CORNERS, 0)
+    k.w64(c + BC_CORNERS, if glass_button_style(style) { 4 } else { 0 })
     geo.write_insets(c + BC_INSETS, size_insets(0))
     let back = new_background()
     k.wf64(back + BG_RADIUS, DYNAMIC_CORNER)
@@ -704,7 +740,7 @@ priv fn new_button_config(style: u64) -> u64 needs { std.Unsafe, k.Sys } {
     k.wf64(back + BG_LINE, 1.0)
     k.w64(c + BC_BACKGROUND, back)
     k.wf64(c + BC_TITLE_GAP, 1.0)
-    k.w64(c + BC_FOLLOWS, if style == FILLED { 0 } else { 1 })
+    k.w64(c + BC_FOLLOWS, if style == FILLED || glass_button_style(style) { 0 } else { 1 })
     k.w64(c + BC_MARK, BY_ITSELF)
     c
 }
@@ -803,11 +839,7 @@ priv fn button_call(index: u64, f: frame.Frame) needs { guest.App } {
             restyle_button(o)
             changed(o, .Size)
         }
-        .ConfigStyle => {
-            let name = BUTTON_TABLE[index].0
-            let style = if name.contains("Prominent") || name.contains("filled") { FILLED } else if name.contains("inted") { TINTED } else if name.contains("gray") || name.contains("bordered") { GRAY } else { PLAIN }
-            f.ret(objc.autorelease(new_button_config(style)))
-        }
+        .ConfigStyle(style) => f.ret(objc.autorelease(new_button_config(style)))
         .TitleOf => f.ret(k.r64(o + title_words(BUTTON_TABLE[index].0).0))
         .SetTitleOf => {
             let s = props.copied(f.x(2))

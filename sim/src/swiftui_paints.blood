@@ -3,6 +3,7 @@
 /// `.primary`, `.tint` and most other styles say nothing but whom to ask, so the answer depends on
 /// the environment, on which level of a style is wanted (`.secondary` is level 1), and for
 /// gradients on the rectangle of the shape that is painted.
+/// Modified to layer a soft and a sharp backdrop under regular glass.
 namespace swiftui.styles
 
 /// A shadow that comes with a style, below the shape or inside of it.
@@ -20,6 +21,8 @@ pub struct Look {
     /// How it is laid over what is below: one of the numbers from [[draw.NORMAL]] on.
     pub blend: u32 = draw.NORMAL
     pub shades: Vec<Shade> = []
+    /// For a pane of glass, how much of the backdrop is a broad blur. Clear glass has zero.
+    pub pane_blur: Option<f32> = .None
 }
 
 /// Where a style is used.
@@ -230,7 +233,7 @@ pub fn look_at(t: u64, p: u64, q: Place) -> Look needs { guest.App } {
         ANY_GRADIENT => Look { opacity: at_level(q.level), ..gradient(LINEAR, move any_colors(k.r64(p), q.env), [0.5, 0.0, 0.5, 1.0], q.rect) }
         MESH => mesh(t, p, q)
         MATERIAL => Look { paint: glass(k.r64(p), dark) }
-        GLASS => pane(p, q.env)
+        GLASS => pane(p, q.env, q.rect)
         HIERARCHICAL => foreground_at(Place { level: k.r32(p).to_u64() + q.level, named: true, ..q })
         LEVEL => {
             let (at, of) = part(t, p, 0)
@@ -473,6 +476,57 @@ pub fn glass(i: u64, dark: bool) -> draw.Paint {
     .Glass { blur: f.blur, vivid: f.vivid, zoom: 1.0, curve }
 }
 
+/// Measured over stripes and solid colors on the iOS 27 Simulator. Like TapSim
+/// (rendering/src/glass.cpp and test-apps/glass-probe), mix a sharp and a broad blur.
+/// Small controls keep more of the sharp image than large panes. No refraction yet.
+pub fn liquid_glass(clear: bool, dark: bool, size: f64) -> Look {
+    if clear {
+        // Four pixels at 3x lets the renderer average pairs before blurring.
+        return Look { paint: .Glass { blur: 4.0 / 3.0, vivid: 1.06, zoom: 1.0, curve: [0.125, 0.365, 0.604, 0.839, 1.0] }, pane_blur: .Some(0.0) }
+    }
+    let t = std.num.clamp((size - 60.0) / 100.0, 0.0, 1.0).to_f32()
+    let small: [f32; 5] = if dark { [0.125, 0.345, 0.518, 0.643, 0.722] } else { [0.525, 0.645, 0.765, 0.882, 0.992] }
+    let large: [f32; 5] = if dark { [0.133, 0.318, 0.455, 0.506, 0.475] } else { [0.533, 0.671, 0.800, 0.910, 0.996] }
+    let curve: Vec<f32> = []
+    for i in 0..5u64 { curve.push(small[i] + (large[i] - small[i]) * t) }
+    let vivid = if dark { 1.10 - t * 0.04 } else { 0.90 - t * 0.04 }
+    Look { paint: .Glass { blur: 0.6 + t, vivid, zoom: 1.0, curve }, pane_blur: .Some(0.7 + 0.25 * t) }
+}
+
+/// The system tint on prominent glass, measured on the iOS 27 Simulator.
+pub fn glass_blue(dark: bool) -> u32 { if dark { 0x0091_ffff } else { 0x0088_ffff } }
+
+/// A prominent button takes only a little of the brightness behind it. Its tint
+/// darkens a light surface or lightens a dark one. Disabled, it becomes gray glass.
+pub fn prominent_glass(outline: path.Path, dark: bool, tint: u32, enabled: bool) -> Vec<draw.Op> {
+    if !enabled {
+        let r = outline.bounds(true)
+        let out = paint(outline, false, liquid_glass(false, dark, std.num.min(r.w, r.h)))
+        out.push(outline.filled(if dark { 0x9292_923d } else { 0x8787_874f }))
+        return out
+    }
+    let curve: Vec<f32> = if dark { [0.0, 0.04, 0.075, 0.10, 0.12] } else { [0.816, 0.86, 0.91, 0.956, 1.0] }
+    [
+        .Fill { path: outline.points(false), even_odd: false, paint: .Glass { blur: 10.0, vivid: 0.0, zoom: 1.0, curve } }
+        .Group { opacity: 1.0, blend: if dark { draw.SCREEN } else { draw.MULTIPLY }, filters: [] }
+        outline.filled(tint)
+        .Pop
+        .Stroke { path: outline.points(false), line: draw.Line.of(0.75), paint: rim(outline.bounds(true), false) }
+    ]
+}
+
+/// Light catches the top and bottom of a pane.
+priv fn rim(r: geo.Rect, clear: bool) -> draw.Paint {
+    let light: u32 = if clear { 0xffff_ffed } else { 0xffff_ff85 }
+    let stops: Vec<draw.Stop> = [
+        draw.Stop { at: 0.0, color: light }
+        draw.Stop { at: 0.25, color: 0x0000_0040 }
+        draw.Stop { at: 0.75, color: 0x0000_0040 }
+        draw.Stop { at: 1.0, color: light }
+    ]
+    linear_between(Colors { stops, mixing: draw.DEVICE }, r.x, r.y, r.x, r.y + r.h, draw.PAD).paint
+}
+
 // ---- rules of blending ----
 
 /// SwiftUI's numbers for the rules that go beyond the first sixteen, which are the usual ones.
@@ -497,9 +551,16 @@ pub fn paint(outline: path.Path, even_odd: bool, l: Look) -> Vec<draw.Op> {
     let fill: draw.Op = .Fill { path: points.clone(), even_odd, paint: l.paint.clone() }
     let inner = false
     for s in l.shades { inner = inner || s.inner }
-    if l.opacity >= 1.0 && l.blend == draw.NORMAL && l.shades.is_empty() { return [move fill] }
-    let groups = begin(l, [.Fill { path: points.clone(), even_odd, paint: .Color { color: 0xff } }], mut out)
+    let simple = l.opacity >= 1.0 && l.blend == draw.NORMAL && l.shades.is_empty()
+    if simple && l.pane_blur is .None { return [move fill] }
+    let groups = if simple { 0 } else { begin(l, [.Fill { path: points.clone(), even_odd, paint: .Color { color: 0xff } }], mut out) }
+    if l.pane_blur is .Some(part) && part > 0.0 {
+        out.push(.Group { opacity: part, blend: draw.NORMAL, filters: [] })
+        out.push(.Fill { path: points.clone(), even_odd, paint: .Glass { blur: 15.0, vivid: 1.0, zoom: 1.0, curve: [0.0, 0.25, 0.5, 0.75, 1.0] } })
+        out.push(.Pop)
+    }
     out.push(move fill)
+    if l.pane_blur is .Some(part) { out.push(.Stroke { path: points.clone(), line: draw.Line.of(0.75), paint: rim(outline.bounds(true), part == 0.0) }) }
     if inner {
         // Everything but the shape, blurred, falls into the shape: that is a shadow inside.
         let b = outline.bounds(true)

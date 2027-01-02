@@ -1,6 +1,7 @@
 /// Classes of Foundation and UIKit that few apps name, made when one does ([[rare]]): objects of Core
 /// Foundation, what later classes have replaced, what only some kinds of apps need. Written as
 /// [[kits.objects]] says; the methods with code are rows of the lists in `rare_names.blood`.
+/// Modified to draw Liquid Glass effects over the live backdrop.
 namespace rare
 
 const CLASSES: [kits.objects.Class; 197] = [
@@ -110,13 +111,13 @@ const CLASSES: [kits.objects.Class; 197] = [
     kits.objects.Class { name: "GCEventInteraction", has: "view:weak handledEventTypes:int receivesEventsInView:bool", does: "-willMoveToView:" }
     kits.objects.Class { name: "UIWindowSceneGeometryPreferences" }
     kits.objects.Class { name: "UIWindowSceneGeometryPreferencesIOS", parent: "UIWindowSceneGeometryPreferences", has: "interfaceOrientations:int", does: "-initWithInterfaceOrientations:=interfaceOrientations" }
-    // OS 26 glass uses thin material.
-    kits.objects.Class { name: "UIGlassEffect", parent: "UIBlurEffect", has: "interactive:bool tintColor:copied" }
+    // The effect view takes a snapshot of the style, interactivity and dynamic color.
+    kits.objects.Class { name: "UIGlassEffect", parent: "UIVisualEffect", has: "style:int interactive:bool tintColor:copied", does: "+effectWithStyle:=style", value: true }
     // What UIKit keeps to itself, but apps with a library for glass of any strength know by name.
     kits.objects.Class { name: "_UICustomBlurEffect", parent: "UIBlurEffect", has: "colorTint:object colorTintAlpha:double=1 blurRadius:double scale:double=1 saturationDeltaFactor:double=1 grayscaleTintLevel:double grayscaleTintAlpha:double zoom:double=1 lightenGrayscaleWithSourceOver:bool" }
     kits.objects.Class { name: "CAFilter", has: "name:copied type:copied enabled:bool=1 cachesInputImage:bool inputRadius:double inputAmount:double=1 inputAngle:double inputBias:double inputColor:object inputColorMatrix:object inputMaskImage:object inputNormalizeEdges:bool inputHardEdges:bool inputQuality:copied inputIntermediateBitDepth:copied inputDither:bool" }
     kits.objects.Class { name: "_UIVisualEffectFilterEntry", has: "filterType:copied requestedValues:copied currentValues:copied requestedScaleHint:double=1 color:object" }
-    kits.objects.Class { name: "UIGlassContainerEffect", parent: "UIVisualEffect", has: "spacing:double" }
+    kits.objects.Class { name: "UIGlassContainerEffect", parent: "UIVisualEffect", has: "spacing:double", value: true }
     kits.objects.Class { name: "UIScrollEdgeEffectStyle", does: "+automaticStyle=@ +softStyle=@ +hardStyle=@" }
     kits.objects.Class { name: "UIScrollEdgeElementContainerInteraction", has: "scrollView:weak edge:int view:weak", does: "-willMoveToView:" }
     // Looking at pictures and models that have learned: every request fails.

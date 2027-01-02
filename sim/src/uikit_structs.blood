@@ -4,6 +4,7 @@
 /// before it changes ([[swift.forward.own]]), so that it is a value.
 ///
 /// What needs code of its own is in [[STRUCT_TABLE]].
+/// Modified to expose all four glass button configurations to Swift.
 namespace uikit
 
 const LIST_CONTENT: str = "5UIKit26UIListContentConfigurationV"
@@ -312,7 +313,7 @@ const IS_LENT: u64 = 2
 const MADE_STRUCTS: [(u64, str, str, str, str); 4] = [
     (0, "ACyFZ", "UIListContentConfiguration", "Configuration", "cell subtitleCell valueCell header footer plainHeader plainFooter groupedHeader groupedFooter prominentInsetGroupedHeader extraProminentInsetGroupedHeader sidebarCell sidebarSubtitleCell accompaniedSidebarCell accompaniedSidebarSubtitleCell sidebarHeader")
     (3, "ACyFZ", "UIBackgroundConfiguration", "Configuration", "clear listCell listHeader listFooter listPlainCell listPlainHeaderFooter listGroupedCell listGroupedHeaderFooter listSidebarHeader listSidebarCell listAccompaniedSidebarCell")
-    (4, "AEyFZ", "UIButtonConfiguration", "ButtonConfiguration", "plain gray tinted filled borderless bordered borderedTinted borderedProminent")
+    (4, "AEyFZ", "UIButtonConfiguration", "ButtonConfiguration", "plain gray tinted filled borderless bordered borderedTinted borderedProminent glass clearGlass prominentGlass prominentClearGlass")
     (9, "ACyFZ", "UIContentUnavailableConfiguration", "Configuration", "empty loading search")
 ]
 

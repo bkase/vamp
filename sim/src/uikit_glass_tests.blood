@@ -1,0 +1,80 @@
+namespace uikit
+
+test "a glass pane keeps its own effect and returns a copy" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let pool = objc.pool_push()
+            let cls = part.class("UIGlassEffect")
+            let e = guest.tell(cls, "effectWithStyle:", [0])
+            let clear = guest.tell(cls, "effectWithStyle:", [1])
+            let other = guest.tell(cls, "effectWithStyle:", [0])
+            probe.must("style", foundation.equal(e, other) && !foundation.equal(e, clear))
+            let _ = guest.tell(e, "setInteractive:", [1])
+            probe.must("interactive", !foundation.equal(e, other))
+            let _ = guest.tell(other, "setInteractive:", [1])
+            let _ = guest.tell(e, "setTintColor:", [named("systemBlue")])
+            probe.must("tint", !foundation.equal(e, other))
+            let v = guest.tell(part.new("UIVisualEffectView"), "initWithEffect:", [e])
+            let first = guest.tell(v, "effect", [])
+            probe.must("a copy on each read", first != e && first != guest.tell(v, "effect", []) && foundation.equal(first, e))
+            let _ = guest.tell(e, "setInteractive:", [0])
+            let _ = guest.tell(first, "setTintColor:", [0])
+            let kept = guest.tell(v, "effect", [])
+            probe.must("no change to the view", guest.tell(kept, "isInteractive", []) == 1 && guest.tell(kept, "tintColor", []) == named("systemBlue"))
+            let _ = guest.tell(v, "setEffect:", [clear])
+            let _ = guest.tell(clear, "setInteractive:", [1])
+            probe.must("a copy on assignment", !foundation.equal(guest.tell(v, "effect", []), clear))
+            let group = guest.tell(part.new("UIGlassContainerEffect"), "init", [])
+            let _ = guest.ask(group, objc.sel("setSpacing:"), [], [24.0])
+            let _ = guest.tell(v, "setEffect:", [group])
+            let copy = guest.tell(v, "effect", [])
+            probe.must("container", copy != group && foundation.equal(copy, group))
+            let _ = guest.ask(group, objc.sel("setSpacing:"), [], [32.0])
+            probe.must("spacing", !foundation.equal(copy, group))
+            let _ = guest.tell(v, "setEffect:", [0])
+            probe.must("removed", guest.tell(v, "effect", []) == 0)
+            objc.release(group)
+            objc.release(v)
+            objc.pool_pop(pool)
+            probe.leave()
+        }
+    } }
+}
+
+/// Draw the actual layer tree so that changes to the effect and shape have to
+/// reach the backdrop. The content stays above it and does not clip it.
+priv fn pane_pixels(v: u64) -> Vec<u8> needs { guest.App } {
+    draw_now(v)
+    let px: Vec<u8> = Vec.filled(80 * 40 * 4, 0)
+    let renderer = draw.Renderer.new()
+    renderer.render(draw.List { width: 80.0, height: 40.0, ops: layer.operations(record_of(v)) }, 1.0, 0x0000_00ff, mut px)
+    px
+}
+
+test "a glass pane rounds its material and responds to a new tint" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let pool = objc.pool_push()
+            let e = guest.tell(part.class("UIGlassEffect"), "effectWithStyle:", [1])
+            let v = guest.tell(part.new("UIVisualEffectView"), "initWithEffect:", [e])
+            set_frame(v, geo.rect(0.0, 0.0, 80.0, 40.0))
+            let center = (20u64 * 80 + 40) * 4
+            let corner = (3u64 * 80 + 3) * 4
+            let square = pane_pixels(v)
+            probe.must("clear on black", square[center] >= 25 && square[center] < 45 && square[corner] > 0)
+            let _ = guest.ask(layer_of(v), objc.sel("setCornerRadius:"), [], [20.0])
+            probe.must("rounded without clipping the view", pane_pixels(v)[corner] == 0)
+            let _ = guest.tell(e, "setTintColor:", [named("red")])
+            let _ = guest.tell(v, "setEffect:", [e])
+            let red = pane_pixels(v)
+            probe.must("red light from the tint", red[center] >= 150 && red[center] < 200 && red[center + 2] == 0)
+            let _ = guest.tell(v, "setEffect:", [0])
+            probe.must("the background alone", pane_pixels(v)[center] == 0)
+            objc.release(v)
+            objc.pool_pop(pool)
+            probe.leave()
+        }
+    } }
+}

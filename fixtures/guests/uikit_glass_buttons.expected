@@ -1,0 +1,11 @@
+Regular size 0 corners 4 insets 7 12 7 12 follows 0
+button Regular corners 4
+Clear size 0 corners 4 insets 7 12 7 12 follows 0
+button Clear corners 4
+Prominent size 0 corners 4 insets 7 12 7 12 follows 0
+button Prominent corners 4
+Prominent clear size 0 corners 4 insets 7 12 7 12 follows 0
+button Prominent clear corners 4
+Filled size 0 corners 0 insets 7 12 7 12 follows 0
+button Filled corners 0
+exit 0

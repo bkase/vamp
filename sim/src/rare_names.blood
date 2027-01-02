@@ -1,5 +1,6 @@
 /// The lists of [[rare]]: names of C, of Core Foundation, of Core Graphics and its neighbours and of
 /// UIKit that few apps import, and what each stands for. Sorted by name, byte by byte; the tests see to it.
+/// Modified to draw Liquid Glass effects over the live backdrop.
 namespace rare
 
 /// Core Foundation, and the functions of Foundation.
@@ -423,12 +424,12 @@ const GRAPHICS_CALLS: [str; 192] = [
 ]
 
 /// UIKit.
-const UIKIT_CALLS: [str; 78] = [
+const UIKIT_CALLS: [str; 76] = [
     "+[AVAssetDownloadURLSession sessionWithConfiguration:assetDownloadDelegate:delegateQueue:]=[@NSURLSession sessionWithConfiguration:2 delegate:3 delegateQueue:4]",
     "+[CAEmitterCell emitterCell]=[*CAEmitterCell init]", "+[CAFilter filterWithName:]=.", "+[CAFilter filterWithType:]=.",
     "+[GCController controllers]=[@NSArray array]", "+[GCController current]=#0", "+[GCController startWirelessControllerDiscoveryWithCompletionHandler:]=#0",
     "+[GCController stopWirelessControllerDiscovery]=#0", "+[INInteraction deleteAllInteractionsWithCompletion:]=.",
-    "+[INInteraction deleteInteractionsWithGroupIdentifier:completion:]=.", "+[INInteraction deleteInteractionsWithIdentifiers:completion:]=.", "+[OSLogStore storeWithScope:error:]=.", "+[UIGlassEffect effectWithStyle:]=.",
+    "+[INInteraction deleteInteractionsWithGroupIdentifier:completion:]=.", "+[INInteraction deleteInteractionsWithIdentifiers:completion:]=.", "+[OSLogStore storeWithScope:error:]=.",
     "+[UIPencilInteraction preferredSqueezeAction]=#0", "+[UIPencilInteraction preferredTapAction]=#0", "+[UIPencilInteraction prefersPencilOnlyDrawing]=#0",
     "+[UIUpdateLink updateLinkForView:]=.", "+[UIUpdateLink updateLinkForWindowScene:]=.", "-[CAEmitterCell color]=.", "-[CAEmitterCell emitterCells]=.", "-[CAEmitterCell setColor:]=.", "-[CAEmitterCell setEmitterCells:]=.",
     "-[CAEmitterLayer emitterCells]=.", "-[CAEmitterLayer setEmitterCells:]=.", "-[CALayer filters]=.", "-[CALayer setFilters:]=.",
@@ -439,7 +440,7 @@ const UIKIT_CALLS: [str; 78] = [
     "-[NSExtension beginExtensionRequestWithInputItems:completion:]=.", "-[NSExtensionContext cancelRequestWithError:]=.",
     "-[NSExtensionContext completeRequestReturningItems:completionHandler:]=.", "-[NSExtensionContext openURL:completionHandler:]=.",
     "-[UIApplication requestSceneSessionActivation:userActivity:options:errorHandler:]=#0", "-[UIApplication requestSceneSessionDestruction:options:errorHandler:]=#0",
-    "-[UIApplication suspend]=.", "-[UIDevice buildVersion]=.", "-[UIDropInteraction didMoveToView:]=[0 setView:2]", "-[UIGlassEffect init]=.",
+    "-[UIApplication suspend]=.", "-[UIDevice buildVersion]=.", "-[UIDropInteraction didMoveToView:]=[0 setView:2]",
     "-[UIInputView initWithFrame:inputViewStyle:]=.", "-[UILargeContentViewerInteraction didMoveToView:]=[0 setView:2]", "-[UIPasteControl _check]=.", "-[UIPasteControl _paste]=.", "-[UIPasteControl didMoveToWindow]=.",
     "-[UIPasteControl initWithConfiguration:]=.", "-[UIPasteControl setTarget:]=.", "-[UIPencilInteraction didMoveToView:]=[0 setView:2]",
     "-[UIResponder canPasteItemProviders:]=.", "-[UIScrollEdgeElementContainerInteraction didMoveToView:]=[0 setView:2]", "-[UITextSelectionDisplayInteraction didMoveToView:]=[0 setView:2]",

@@ -1,6 +1,7 @@
 /// CALayer and its subclasses: the app's side of the layer tree. Each object holds the values the
 /// app set and owns one record of `layer.blood`, which holds what is on the screen right now;
 /// the two differ while an animation runs.
+/// Modified to draw Liquid Glass effects over the live backdrop.
 namespace graphics
 
 pub const L_RECORD: u64 = 8
@@ -1115,6 +1116,7 @@ pub fn layer_call(index: u64, f: frame.Frame) needs { guest.App } {
             changing(l, "cornerRadius") { =>
                 put(record(l), layer.RADIUS, v)
                 refresh(l)
+                uikit.rounded_effect(k.r64(l + L_VIEW))
             }
         }
         .BorderWidth => f.ret_d(layer.target(record(l), layer.BORDER))

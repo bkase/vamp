@@ -4,6 +4,7 @@
 /// The glass lies in a view of its own behind the content. So it can come and go with an animation,
 /// or half of it with an animator that somebody holds, while the content stays as it is. The colors
 /// are those of SwiftUI's materials ([[swiftui.styles.glass]]).
+/// Modified to draw Liquid Glass effects over the live backdrop.
 namespace uikit
 
 // UIVisualEffectView.
@@ -110,7 +111,57 @@ priv fn same_effect(a: u64, b: u64) -> bool needs { std.Unsafe, k.Sys } {
     objc.isa(a) == objc.isa(b) && k.r64(a + VE_STYLE) == k.r64(b + VE_STYLE) && (!part.is(a, "UIVibrancyEffect") || k.r64(a + VE_LEVEL) == k.r64(b + VE_LEVEL))
 }
 
-priv fn is_glass(e: u64) -> bool needs { std.Unsafe, k.Sys } { e != 0 && part.is(e, "UIBlurEffect") }
+priv fn is_glass(e: u64) -> bool needs { std.Unsafe, k.Sys } { e != 0 && (part.is(e, "UIBlurEffect") || part.is(e, "UIGlassEffect")) }
+
+/// A layer's radius affects the material even if the content is not clipped.
+pub fn rounded_effect(v: u64) needs { guest.App } {
+    if v != 0 && kind_of(v) == EFFECT { redraw(v) }
+}
+
+priv fn pane_radius(v: u64, r: geo.Rect) -> f64 needs { guest.App } {
+    let half = std.num.min(r.w, r.h) / 2.0
+    let c = objc.associated(v, objc.sel("cornerConfiguration"))
+    if c != 0 && kits.objects.get(c, "capsule") != 0 {
+        let max = kits.objects.real(c, "maximumRadius")
+        return if max < 0.0 { half } else { std.num.min(max, half) }
+    }
+    std.num.clamp(layer.target(record_of(v), layer.RADIUS), 0.0, half)
+}
+
+/// The material takes its size and appearance from the view. The effect
+/// holds on to a dynamic tint so that a change of appearance can recolor it.
+priv fn liquid_pane(v: u64, e: u64, r: geo.Rect) -> Vec<draw.Op> needs { guest.App } {
+    if r.w <= 0.0 || r.h <= 0.0 { return [] }
+    let radius = pane_radius(v, r)
+    let clear = kits.objects.get(e, "style") == 1
+    let tint = kits.objects.get(e, "tintColor")
+    let ink = if tint == 0 { 0 } else { word_in(tint, v) }
+    let outline = path.new()
+    outline.add_round_rect(r, radius, radius)
+    let dark = is_dark(v)
+    let look = swiftui.styles.liquid_glass(clear, dark, std.num.min(r.w, r.h))
+    let amount = (ink & 255).to_f32() / 255.0
+    if amount == 0.0 { return swiftui.styles.paint(outline, false, look) }
+    // A tint changes the hue without hiding all of the brightness behind
+    // the glass. At partial strength both images contribute.
+    let out: Vec<draw.Op> = []
+    if amount < 1.0 {
+        out = swiftui.styles.paint(outline, false, look)
+        out.push(.Group { opacity: amount, blend: draw.NORMAL, filters: [] })
+    }
+    if clear {
+        // The range of clear blue from black to white on the iOS 27 Simulator.
+        look.paint = .Glass { blur: 4.0 / 3.0, vivid: 0.0, zoom: 1.0, curve: [0.65, 0.74, 0.835, 0.93, 1.0] }
+        for op in swiftui.styles.paint(outline, false, look) { out.push(op.clone()) }
+        out.push(.Group { opacity: 1.0, blend: draw.MULTIPLY, filters: [] })
+        out.push(outline.filled(ink | 255))
+        out.push(.Pop)
+    } else {
+        for op in swiftui.styles.prominent_glass(outline, dark, ink | 255, true) { out.push(op.clone()) }
+    }
+    if amount < 1.0 { out.push(.Pop) }
+    out
+}
 
 /// The view has another effect: the glass comes or goes, at once or with the animation around.
 priv fn effect_changed(v: u64) needs { guest.App } {
@@ -142,7 +193,7 @@ priv fn show_effect(v: u64) needs { guest.App } {
     if g != 0 && is_glass(e) {
         let b = bounds_of(v)
         let all = geo.rect(0.0, 0.0, b.w, b.h)
-        layer.set_content(record_of(g), if filtered_glass(g, geo.rect(0.0, 0.0, b.w, b.h)) is .Some(ops) { ops } else if own_glass(v, e, g) is .Some((blur, vivid, over)) { [
+        layer.set_content(record_of(g), if part.is(e, "UIGlassEffect") { liquid_pane(v, e, all) } else if filtered_glass(g, all) is .Some(ops) { ops } else if own_glass(v, e, g) is .Some((blur, vivid, over)) { [
             .Fill { path: swiftui.canvases.rect_path(all), even_odd: false, paint: .Glass { blur: blur.to_f32(), vivid: vivid.to_f32(), zoom: 1.0, curve: [0.0, 0.25, 0.5, 0.75, 1.0] } }
             .Fill { path: swiftui.canvases.rect_path(all), even_odd: false, paint: .Color(over) }
         ] } else { glass_ops(k.r64(e + VE_STYLE), is_dark(v), all) })

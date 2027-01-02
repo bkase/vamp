@@ -1,0 +1,28 @@
+namespace swiftui.controls
+
+test "the initializer and the static function carry the chosen glass into the button style" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let glass = heap.zalloc(24)
+            k.w64(glass, 1) // clear
+            k.w8(glass + 16, 1) // interactive
+            let seen: u64 = 0
+            for i in 0..MAKERS.len() {
+                let m = MAKERS[i]
+                if m.makes != "7SwiftUI16GlassButtonStyleV" { continue }
+                let f = frame.Frame { at: heap.zalloc(512) + 128 }
+                let style = heap.zalloc(24)
+                let usual = m.name.ends_with("VACycfC")
+                f.set(0, glass)
+                f.set(8, style)
+                swiftui.opaque.call(api.CONTROLS, i, f)
+                probe.must("the kind for ${m.name}", k.r64(style) == if usual { 0 } else { 1 })
+                probe.must("whether it moves for ${m.name}", (k.r8(style + 16) != 0) == !usual)
+                seen += 1
+            }
+            probe.must("two initializers and the shorthand", seen == 3)
+            probe.leave()
+        }
+    } }
+}

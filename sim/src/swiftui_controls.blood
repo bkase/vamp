@@ -5,6 +5,7 @@
 /// A button is one item that wants touches, with its label as a part inside. How it looks is up
 /// to the style it finds in the environment: one of ours is drawn here, one of the app's makes a
 /// view of the label ([[swiftui.styled]]) and is made again when the finger comes and goes.
+/// Modified to keep and draw the glass of a button style.
 namespace swiftui.controls
 
 @derive(Copy, Eq, Show)
@@ -34,7 +35,7 @@ pub const PUSHED: u64 = 5707
 
 /// Ours: what a style of the app's has made of a control, see [[swiftui.styled.add_control]].
 const STYLED: u64 = 5708
-/// Glass capsules from OS 26 look like bordered controls here.
+/// Glass capsules use the layout of bordered controls.
 const GLASS: u64 = 5709
 const GLASS_FILLED: u64 = 5710
 
@@ -56,7 +57,7 @@ const TYPES: [(u64, swift.types.Type); 24] = [
     (PLAIN, swift.types.Type { name: "7SwiftUI16PlainButtonStyleV", resilient: true })
     (BORDERLESS, swift.types.Type { name: "7SwiftUI21BorderlessButtonStyleV", resilient: true })
     (BORDERED, swift.types.Type { name: "7SwiftUI19BorderedButtonStyleV", resilient: true })
-    (GLASS, swift.types.Type { name: "7SwiftUI16GlassButtonStyleV", resilient: true })
+    (GLASS, swift.types.Type { name: "7SwiftUI16GlassButtonStyleV", has: "glass:7SwiftUI5GlassV", resilient: true })
     (GLASS_FILLED, swift.types.Type { name: "7SwiftUI25GlassProminentButtonStyleV", resilient: true })
     (swiftui.stacks.GROUP, swift.types.Type { name: "7SwiftUI18DefaultButtonLabelV", has: "content:7SwiftUI5LabelVy7SwiftUI4TextV7SwiftUI5ImageVG", resilient: true })
     (PROMINENT, swift.types.Type { name: "7SwiftUI28BorderedProminentButtonStyleV", resilient: true })
@@ -137,7 +138,7 @@ pub const OUTSIDE_KEY: u64 = api.CONTROLS * 256 + 132
 pub const LABELS_KEY: u64 = api.CONTROLS * 256 + 1
 pub const NOT_SEEN: u64 = 2
 
-const MAKERS: [swiftui.opaque.Maker; 31] = [
+const MAKERS: [swiftui.opaque.Maker; 32] = [
     swiftui.opaque.Maker { name: "6ToggleV4isOn5labelACyxGAA7BindingVySbG_xyXEtcfC", makes: "7SwiftUI6ToggleVyxG", takes: "isOn label()", does: .Create }
     swiftui.opaque.Maker { name: "6ToggleVA2A4TextVRszrlE_4isOnACyAEGAA18LocalizedStringKeyV_AA7BindingVySbGtcfC", makes: "7SwiftUI6ToggleVyAA4TextVG", takes: "label:7SwiftUI18LocalizedStringKeyV isOn", of: "0", does: .Create }
     swiftui.opaque.Maker { name: "6ToggleVA2A4TextVRszrlE_4isOnACyAEGqd___AA7BindingVySbGtcSyRd__lufC", makes: "7SwiftUI6ToggleVyAA4TextVG", takes: "label:x isOn", of: "1", does: .Create }
@@ -164,8 +165,9 @@ const MAKERS: [swiftui.opaque.Maker; 31] = [
     swiftui.opaque.Maker { name: "18DefaultButtonStyleVACycfC", makes: "7SwiftUI18DefaultButtonStyleV", of: "0", does: .Create }
     swiftui.opaque.Maker { name: "16PlainButtonStyleVACycfC", makes: "7SwiftUI16PlainButtonStyleV", of: "0", does: .Create }
     swiftui.opaque.Maker { name: "21BorderlessButtonStyleVACycfC", makes: "7SwiftUI21BorderlessButtonStyleV", of: "0", does: .Create }
-    swiftui.opaque.Maker { name: "16GlassButtonStyleVACycfC", makes: "7SwiftUI16GlassButtonStyleV", of: "0", does: .Create }
-    swiftui.opaque.Maker { name: "16GlassButtonStyleVyAcA0C0VcfC", makes: "7SwiftUI16GlassButtonStyleV", takes: "-:7SwiftUI5GlassV", of: "0", does: .Create }
+    swiftui.opaque.Maker { name: "16GlassButtonStyleVACycfC", makes: "7SwiftUI16GlassButtonStyleV", takes: "glass.kind=0", of: "0", does: .Create }
+    swiftui.opaque.Maker { name: "16GlassButtonStyleVyAcA0C0VcfC", makes: "7SwiftUI16GlassButtonStyleV", of: "0", does: .Create }
+    swiftui.opaque.Maker { name: "20PrimitiveButtonStylePA2A05GlassdE0VRszrlE5glassyAeA0F0VFZ", makes: "7SwiftUI16GlassButtonStyleV", of: "0", does: .Create }
     swiftui.opaque.Maker { name: "25GlassProminentButtonStyleVACycfC", makes: "7SwiftUI25GlassProminentButtonStyleV", of: "0", does: .Create }
     swiftui.opaque.Maker { name: "19BorderedButtonStyleVACycfC", makes: "7SwiftUI19BorderedButtonStyleV", of: "0", does: .Create }
     swiftui.opaque.Maker { name: "28BorderedProminentButtonStyleVACycfC", makes: "7SwiftUI28BorderedProminentButtonStyleV", of: "0", does: .Create }
@@ -543,7 +545,11 @@ pub fn evaluate(n: u64, kind: u64, mut c: swiftui.nodes.Kids) -> u64 needs { gue
     let off = swiftui.environment.word(env, OFF_KEY, (if how == BORDERED || how == PROMINENT { dimmed_on_plate(dark) } else { dimmed(dark) }).to_u64()).to_u32()
     let quiet = whole && !destroys(n, kind) && (leads || enabled && !swiftui.lists.tints_buttons(env)) || !enabled && off == AS_OTHERS
     if how != PLAIN && !quiet {
-        let ink: Option<u32> = if !enabled { .Some(off) } else if how == PROMINENT { .Some(0xffff_ffffu32) } else if looks_destructive(n, kind, how, env) { .Some(swiftui.colors.of_system(swiftui.colors.RED, dark).word()) } else { .None }
+        let ink: Option<u32> = if !enabled { .Some(off) }
+            else if how == PROMINENT { .Some(0xffff_ffffu32) }
+            else if looks_destructive(n, kind, how, env) { .Some(swiftui.colors.of_system(swiftui.colors.RED, dark).word()) }
+            else if style.kind == GLASS && !swiftui.styles.is_tinted(env) { .Some(if dark { 0xffff_ffff } else { 0x0000_00ff }) }
+            else { .None }
         // The color an app says stays even if the button cannot be used, only paler on a plate or in a
         // row of a list. A symbol that is a whole item of a bar is a template, though, which only takes
         // the tint.
@@ -617,6 +623,28 @@ pub fn draw_plate(i: u64, fill: u32, mut inside: swiftui.layout.Into) needs { gu
     let circle = fill != 0 && is_circle(env)
     let across = std.num.min(w, h)
     let middle = geo.rect(inside.x + (w - across) / 2.0, inside.y + (h - across) / 2.0, across, across)
+    let style = swiftui.styled.of(env, BUTTON_STYLE_KEY)
+    if style.kind == GLASS || style.kind == GLASS_FILLED {
+        let r = if circle { middle } else { geo.rect(inside.x, inside.y, w, h) }
+        let corner = if circle { across / 2.0 } else { radius(env, w, h) }
+        let l = swiftui.screen.layer_at(i, "Glass", r, mut inside).parent
+        let box = geo.rect(0.0, 0.0, r.w, r.h)
+        let outline = path.new()
+        outline.add_round_rect(box, corner, corner)
+        let dark = swiftui.colors.is_dark(env)
+        if style.kind == GLASS {
+            let look = swiftui.styles.pane(style.at, env, box)
+            swiftui.screen.draw_once(l, "${r.w} ${r.h} $corner $dark ${k.r64(style.at)} ${swiftui.styles.word_of(look)}", swiftui.styles.paint(outline, false, look))
+        } else {
+            let enabled = is_enabled(env)
+            let usual = uikit.resolve(uikit.usual_tint(), dark)
+            let tint = if !swiftui.styles.is_tinted(env) && fill == swiftui.colors.of_color(usual).word() { swiftui.styles.glass_blue(dark) } else { fill }
+            swiftui.screen.draw_once(l, "Prominent ${r.w} ${r.h} $corner $dark $tint $enabled", swiftui.styles.prominent_glass(outline, dark, tint, enabled))
+        }
+        swiftui.screen.color(inside.parent, layer.BACKGROUND, 0)
+        swiftui.screen.set(inside.parent, layer.RADIUS, 0.0)
+        return
+    }
     if fill == LESS_LIGHT {
         let r = if circle { middle } else { geo.rect(inside.x, inside.y, w, h) }
         let corner = if circle { across / 2.0 } else { radius(env, w, h) }

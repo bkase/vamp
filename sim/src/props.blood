@@ -1,6 +1,7 @@
 /// Most Objective-C properties only keep a value and ask for a redraw. This table lists them;
 /// each row becomes a getter and a setter, and the object's `dealloc` lets go of what the rows
 /// of its class hold.
+/// Modified to keep glass effects independent when read and assigned.
 namespace props
 
 @derive(Copy, Eq)
@@ -104,7 +105,7 @@ const TABLE: [(str, str, u64, Kind, uikit.After); 958] = [
     ("UIView", "accessibilityValue", uikit.V_VALUE, .Copied, .Nothing)
     ("UIView", "accessibilityTraits", uikit.V_TRAITS, .Int, .Nothing)
     ("UIView", "isAccessibilityElement", uikit.V_ELEMENT, .Bool, .Nothing)
-    ("UIVisualEffectView", "effect", uikit.EF_EFFECT, .Object, .Glass)
+    ("UIVisualEffectView", "effect", uikit.EF_EFFECT, .Copied, .Glass)
     ("UILabel", "", uikit.LB_TEXT, .Object, .Nothing)
     ("UILabel", "", uikit.LB_RICH, .Object, .Nothing)
     ("UILabel", "", uikit.LB_FONT, .Object, .Size)
@@ -1128,6 +1129,7 @@ priv fn usual(what: str) -> u64 needs { guest.App } {
 pub fn get(index: u64, f: frame.Frame) needs { guest.App } {
     let row = TABLE[index]
     let at = f.x(0) + row.2
+    if row.4 == .Glass { return f.ret(objc.autorelease(copied(k.r64(at)))) }
     if (row.3 == .Object || row.3 == .Copied) && k.r64(at) == 0 {
         for u in USUAL { if u.1 == row.1 && u.0 == row.0 { return f.ret(usual(u.2)) } }
     }

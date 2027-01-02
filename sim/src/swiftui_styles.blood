@@ -3,6 +3,7 @@
 /// [[swiftui.colors]], what a style comes to in one place on the screen in `swiftui_paints.blood`.
 ///
 /// What Apple has not frozen is passed by address: whatever has `resilient` below.
+/// Modified to keep detail behind regular and clear glass.
 namespace swiftui.styles
 
 @derive(Copy, Eq, Show)
@@ -645,14 +646,14 @@ const GLASS_CLEAR: u64 = 1
 const GLASS_NONE: u64 = 2
 /// How much of its tint a pane has.
 const GLASS_TINTED: f64 = 0.8
-/// A pane is drawn as the material that comes nearest to it. Not measured: the light at its edges and how
-/// it bends what is behind it are missing.
+/// The closest material for the colors of the content on top of a pane.
 priv fn glass_material(kind: u64) -> u64 { if kind == GLASS_CLEAR { 0 } else { 1 } }
+
 /// What a pane of glass, a `Glass` at `p`, looks like.
-pub fn pane(p: u64, env: u64) -> Look needs { guest.App } {
+pub fn pane(p: u64, env: u64, r: geo.Rect) -> Look needs { guest.App } {
     if k.r64(p) == GLASS_NONE { return plain(0) }
     if k.r64(p + 8) != 0 { return plain(faded_word(swiftui.colors.word(k.r64(p + 8), env), GLASS_TINTED)) }
-    Look { paint: glass(glass_material(k.r64(p)), swiftui.colors.is_dark(env)) }
+    liquid_glass(k.r64(p) == GLASS_CLEAR, swiftui.colors.is_dark(env), std.num.min(r.w, r.h))
 }
 
 /// The number of the material that a style is, if it is one.

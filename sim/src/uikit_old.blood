@@ -1,4 +1,5 @@
 /// Functions and methods of UIKit that are out of use or that few apps call. How they are found: [[rare]].
+/// Modified to round effect panes independently of their content.
 namespace uikit
 
 pub fn old_call(name: str, f: frame.Frame) needs { guest.App } {
@@ -62,12 +63,6 @@ pub fn old_call(name: str, f: frame.Frame) needs { guest.App } {
             if parent_of(o) != 0 { redraw(parent_of(o)) }
         }
         "-[_UIVisualEffectFilterEntry applyRequestedEffectToView:]" => if f.x(2) != 0 { let _ = guest.tell(f.x(2), "setBackgroundColor:", [kits.objects.get(o, "color")]) }
-        // Glass: regular, or clear.
-        "+[UIGlassEffect effectWithStyle:]" => f.ret(new_effect(o, if f.x(2) == 0 { BLUR_MATERIALS + 1 } else { BLUR_MATERIALS }, 0))
-        "-[UIGlassEffect init]" => {
-            k.w64(o + VE_STYLE, BLUR_MATERIALS + 1)
-            f.ret(o)
-        }
         "-[UIInputView initWithFrame:inputViewStyle:]" | "-[GLKView initWithFrame:context:]" => {
             let made = guest.ask(o, objc.sel("initWithFrame:"), [], [f.d(0), f.d(1), f.d(2), f.d(3)]).x
             if made != 0 { kits.objects.put(made, if name.contains("UIInput") { "inputViewStyle" } else { "context" }, f.x(2)) }
@@ -96,6 +91,8 @@ pub fn old_call(name: str, f: frame.Frame) needs { guest.App } {
         "-[UIView setCornerConfiguration:]" => {
             let c = f.x(2)
             objc.set_associated(o, objc.sel("cornerConfiguration"), c, 1)
+            // An effect pane rounds its backdrop independently from the content layer.
+            if kind_of(o) == EFFECT { redraw(o); return }
             let most = if c == 0 { -1.0 } else { kits.objects.real(c, "maximumRadius") }
             let radius = if c == 0 || kits.objects.get(c, "capsule") == 0 { 0.0 } else if most >= 0.0 { most } else { 10_000.0 }
             let _ = guest.ask(guest.tell(o, "layer", []), objc.sel("setCornerRadius:"), [], [radius])

@@ -1,0 +1,32 @@
+namespace swiftui.styles
+
+/// A pane over adjacent black and white rectangles. Sample four points either side of the join.
+priv fn through_pane(kind: u64) -> (u8, u8) needs { guest.App } {
+    let g = heap.zalloc(24)
+    k.w64(g, kind)
+    let outline = path.new()
+    outline.add_rect(geo.rect(0.0, 0.0, 64.0, 32.0))
+    let ops: Vec<draw.Op> = [.Rect { x: 32.0, y: 0.0, w: 32.0, h: 32.0, radius: 0.0, color: 0xffff_ffff }]
+    let t = swift.meta.apply("7SwiftUI5GlassV", [])
+    for op in paint(outline, false, look(t, g, 0, outline.bounds(true))) { ops.push(op.clone()) }
+    heap.free(g)
+    let px: Vec<u8> = Vec.filled(64 * 32 * 4, 0)
+    let r = draw.Renderer.new()
+    r.render(draw.List { width: 64.0, height: 32.0, ops }, 1.0, 0x0000_00ff, mut px)
+    (px[(16 * 64 + 28) * 4], px[(16 * 64 + 36) * 4])
+}
+
+test "clear glass preserves detail that regular glass softens" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let (black, white) = through_pane(GLASS_CLEAR)
+            probe.must("the black is raised slightly", black >= 25 && black < 45)
+            probe.must("the white is still white", white > 245)
+            let (low, high) = through_pane(GLASS_REGULAR)
+            probe.must("a soft image with a distinct edge", low > 140 && low < 200 && high < 250 && high > low + 30)
+            probe.must("identity leaves the backdrop alone", through_pane(GLASS_NONE) == (0, 255))
+            probe.leave()
+        }
+    } }
+}

@@ -1,5 +1,6 @@
 /// UIResponder and UIView. A view is an object of the app's; what shows is its CALayer, whose
 /// record in `layer.blood` is the only place its position and looks are kept.
+/// Modified to copy an effect when creating its view.
 namespace uikit
 
 pub const V_LAYER: u64 = 8
@@ -963,7 +964,7 @@ priv fn view_call(index: u64, f: frame.Frame) needs { guest.App } {
         .Init => start_view(v, geo.arg_rect(f, 0))
         .EffectInit => {
             let o = begun(v, "UIVisualEffectView", [0.0, 0.0, 0.0, 0.0])
-            let _ = graphics.keep(o + EF_EFFECT, f.x(2))
+            k.w64(o + EF_EFFECT, props.copied(f.x(2)))
             effect_changed(o)
             f.ret(o)
         }

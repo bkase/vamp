@@ -1,0 +1,27 @@
+namespace uikit
+
+test "Swift UIKit makes the four glass button configurations" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let pool = objc.pool_push()
+            let symbols: Map<str, u64> = Map.new()
+            property_symbols(mut symbols)
+            for (name, style) in [("5glass", BUTTON_GLASS), ("10clearGlass", CLEAR_GLASS), ("14prominentGlass", PROMINENT_GLASS), ("19prominentClearGlass", PROMINENT_CLEAR)] {
+                let code = symbols.get("_$$sSo8UIButtonC5UIKitE13ConfigurationV${name}AEyFZ") ?? 0
+                probe.must("factory for $name", code != 0)
+                let result = heap.zalloc(8)
+                let f = frame.Frame { at: heap.zalloc(512) + 128 }
+                f.set(8, result)
+                property_call(stubs.number_of(code) % api.ROOM, f)
+                let c = k.r64(result)
+                probe.must("configuration for $name", c != 0 && k.r64(c + BC_STYLE) == style)
+                objc.release(c)
+                heap.free(result)
+                heap.free(f.at - 128)
+            }
+            objc.pool_pop(pool)
+            probe.leave()
+        }
+    } }
+}
