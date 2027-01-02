@@ -1,3 +1,4 @@
+// Modified to declare a label's preferred width for the wrapping test.
 // Declarations of the UIKit, CoreGraphics and QuartzCore interfaces our test apps use, written
 // from the public documentation. Not complete, and not Apple's header.
 #ifndef VAMP_UIKIT_H
@@ -312,6 +313,7 @@ typedef NS_ENUM(NSInteger, NSTextAlignment) { NSTextAlignmentLeft, NSTextAlignme
 @property (nonatomic, strong) UIColor *textColor;
 @property (nonatomic) NSTextAlignment textAlignment;
 @property (nonatomic) NSInteger numberOfLines;
+@property (nonatomic) CGFloat preferredMaxLayoutWidth;
 @end
 @interface UIImageView : UIView
 - (instancetype)initWithImage:(UIImage *)image;

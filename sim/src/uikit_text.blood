@@ -1,3 +1,4 @@
+/// Modified to expose the width used to measure a multiline label.
 /// Text on the screen: setting it in lines, UILabel, and drawing strings into a context.
 namespace uikit
 
@@ -25,7 +26,9 @@ const LB_TIGHTENS: u64 = V_BYTES + 144
 const LB_BASELINES: u64 = V_BYTES + 152
 const LB_EXPANDS: u64 = V_BYTES + 160
 const LB_VIBRANCY: u64 = V_BYTES + 168
-const LB_BYTES: u64 = V_BYTES + 176
+/// Whether the app chose the preferred width. A width from Auto Layout can be replaced on the next pass.
+const LB_EXPLICIT: u64 = V_BYTES + 176
+const LB_BYTES: u64 = V_BYTES + 184
 /// `NSLineBreakStrategyPushOut`: no word stands alone in the last line. It is in the standard strategy.
 const PUSH_OUT: u64 = 1
 const STANDARD: u64 = 0xffff
@@ -341,11 +344,7 @@ priv fn widest(p: RichPage, limit: f64) -> f64 {
 }
 
 priv fn label_natural(v: u64) -> geo.Size needs { guest.App } {
-    if k.r64(v + LB_LINES) == 1 { return label_size(v, 0.0) }
-    let limit = k.rf64(v + LB_PREFER)
-    if limit > 0.0 { return label_size(v, limit) }
-    // One line, or what becomes of it at the width it was given.
-    label_size(v, k.rf64(v + V_FIT_WIDTH))
+    label_size(v, if k.r64(v + LB_LINES) == 1 { 0.0 } else { k.rf64(v + LB_PREFER) })
 }
 
 priv fn label_ops(v: u64) -> Vec<draw.Op> needs { guest.App } {
@@ -378,11 +377,14 @@ priv fn label_text_ops(v: u64, b: geo.Rect) -> Vec<draw.Op> needs { guest.App } 
 
 @derive(Copy, Eq)
 pub enum TextFn {
+    PreferredWidth, SetPreferredWidth
     LabelFont, SetLabelFont, Ink, SetInk, Text, SetText, Rich, SetRich, TextRect, DrawText, SizeWith, BoundsWith, DrawAt, DrawIn, DrawWith, RichSize, RichBounds, RichDrawAt, RichDrawIn, RichDrawWith, HasThings
     StyleNew, StyleInit, StyleCopy, StyleChange, StyleFrom, StyleSame, StyleHash, StyleWay, Tabs, SetTabs, AddTab, TakeTab, Lists, SetLists, FromMarkdown, WordsRich, FromDocument, ReadDocument, ToDocument, ToWrapper
 }
 
-const TEXT_TABLE: [(str, TextFn); 30] = [
+const TEXT_TABLE: [(str, TextFn); 32] = [
+    ("-[UILabel preferredMaxLayoutWidth]", .PreferredWidth)
+    ("-[UILabel setPreferredMaxLayoutWidth:]", .SetPreferredWidth)
     ("-[UILabel text]", .Text)
     ("-[UILabel setText:]", .SetText)
     ("-[UILabel attributedText]", .Rich)
@@ -575,6 +577,15 @@ priv fn text_call(index: u64, f: frame.Frame) needs { guest.App } {
             let _ = graphics.keep(o + LB_RICH, f.x(2))
             let _ = graphics.keep(o + LB_TEXT, 0)
             changed(o, .Size)
+        }
+        .PreferredWidth => f.ret_d(k.rf64(o + LB_PREFER))
+        .SetPreferredWidth => {
+            let w = f.d(0)
+            k.w64(o + LB_EXPLICIT, if w > 0.0 { 1 } else { 0 })
+            if k.rf64(o + LB_PREFER) != w {
+                k.wf64(o + LB_PREFER, w)
+                changed(o, .Size)
+            }
         }
         // One without a font or a color has the usual one, and says so.
         .LabelFont => {

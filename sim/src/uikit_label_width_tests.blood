@@ -1,0 +1,41 @@
+namespace uikit
+
+test "a multiline label reports the width it gets from Auto Layout" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let board = new_view("UIView", geo.rect(0.0, 0.0, 360.0, 500.0))
+            let v = new_view("UILabel", geo.rect(0.0, 0.0, 0.0, 0.0))
+            let _ = guest.tell(v, "setNumberOfLines:", [0])
+            let _ = guest.tell(v, "setText:", [foundation.string("A walk in the woods")])
+            let _ = guest.tell(v, "setTranslatesAutoresizingMaskIntoConstraints:", [0])
+            add_view(board, v)
+            let width = new_constraint(v, WIDTH, 1, 0, 0, 1.0, 300.0)
+            activate(width)
+            let get = objc.sel("preferredMaxLayoutWidth")
+            let set = objc.sel("setPreferredMaxLayoutWidth:")
+            probe.must("no width yet", guest.ask(v, get, [], []).d[0] == 0.0)
+            solve_scope(board)
+            probe.must("solved width", guest.ask(v, get, [], []).d[0] == 300.0)
+            let _ = guest.ask(width, objc.sel("setConstant:"), [], [170.0])
+            solve_scope(board)
+            probe.must("new width", guest.ask(v, get, [], []).d[0] == 170.0)
+            let _ = guest.ask(v, set, [], [142.0])
+            solve_scope(board)
+            probe.must("explicit width", guest.ask(v, get, [], []).d[0] == 142.0)
+            let _ = guest.ask(v, set, [], [0.0])
+            solve_scope(board)
+            probe.must("automatic again", guest.ask(v, get, [], []).d[0] == 170.0)
+            let _ = guest.tell(v, "setNumberOfLines:", [1])
+            solve_scope(board)
+            probe.must("last automatic width", guest.ask(v, get, [], []).d[0] == 170.0)
+            let _ = guest.ask(v, set, [], [0.0])
+            solve_scope(board)
+            probe.must("single line", guest.ask(v, get, [], []).d[0] == 0.0)
+            let _ = guest.tell(v, "setNumberOfLines:", [2])
+            solve_scope(board)
+            probe.must("two lines", guest.ask(v, get, [], []).d[0] == 170.0)
+            probe.leave()
+        }
+    } }
+}

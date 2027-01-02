@@ -1,3 +1,4 @@
+/// Modified to remeasure multiline label subclasses with their resolved width.
 /// Auto Layout and the layout pass: turns constraints between views into rules for
 /// `autolayout.blood`, and its answer into frames.
 ///
@@ -609,8 +610,8 @@ priv struct Scope {
     rules: Vec<autolayout.Rule>
     /// Views in the scope placed by constraints, parents first.
     views: Vec<u64>
-    /// Texts of several lines: view, first number, the first of its two rules about height, and the
-    /// first of those about width, which is the same number where the width does not follow the lines.
+    /// Texts of several lines: view, first number, and the first of each pair of rules for height
+    /// and width. NO_WISH means there is no intrinsic metric to adjust on that axis.
     texts: Vec<(u64, u32, u64, u64)>
     /// Was all of this solved before for a root as wide as now? Then every text goes on from the width
     /// that it got.
@@ -901,19 +902,23 @@ priv fn depth(v: u64) -> u64 needs { std.Unsafe } {
     n
 }
 
+const NO_WISH: u64 = std.u64.MAX
+
 /// No view is smaller than nothing, and most want the size of what they show.
 priv fn size_rules(mut s: Scope, v: u64) needs { guest.App } {
     let n = number(mut s, v)
     for axis in 0..2u32 { rule(mut s, var(n + 2 + axis), .Ge, autolayout.REQUIRED) }
     let folds = wraps(v)
     if folds && !s.again { k.wf64(v + V_FIT_WIDTH, 0.0) }
+    if folds && kind_of(v) == LABEL && k.r64(v + LB_EXPLICIT) == 0 { k.wf64(v + LB_PREFER, k.rf64(v + V_FIT_WIDTH)) }
     let want = guest.ask(v, objc.sel("intrinsicContentSize"), [], []).size()
-    let first = s.rules.len()
+    let width = if want.w != NO_METRIC && kind_of(v) == LABEL { s.rules.len() } else { NO_WISH }
     if want.w != NO_METRIC { wish(mut s, v, n, 0, want.w) }
-    if want.h != NO_METRIC {
-        if folds { s.texts.push((v, n, s.rules.len(), if kind_of(v) == LABEL { first } else { s.rules.len() })) }
-        wish(mut s, v, n, 1, want.h)
+    if folds && (want.h != NO_METRIC || kind_of(v) == LABEL) {
+        let height = if want.h != NO_METRIC { s.rules.len() } else { NO_WISH }
+        s.texts.push((v, n, height, width))
     }
+    if want.h != NO_METRIC { wish(mut s, v, n, 1, want.h) }
 }
 priv fn at_least(v: u64, p: f64) -> f64 needs { std.Unsafe } { if p < autolayout.REQUIRED { p } else { autolayout.REQUIRED + (40 - std.num.min(depth(v), 40)).to_f64() * 20.0 + 0.5 } }
 /// Where the app says that the size of what a view shows must hold, that is the first to give way all the
@@ -1014,16 +1019,36 @@ priv fn settle_texts(mut s: Scope) -> autolayout.Answer needs { guest.App } {
         turns += 1
         let again = false
         if turns < 5 {
-            for t in s.texts {
+            for j in 0..s.texts.len() {
+                let t = s.texts[j]
                 let w = answer.values[t.1 + 2]
                 let had = k.rf64(t.0 + V_FIT_WIDTH)
                 if (w - had).abs() < 0.01 { continue }
+                let label = kind_of(t.0) == LABEL
+                let custom = label && overrides(t.0, "UILabel", "intrinsicContentSize")
                 // As narrow as its lines turned out to be: broken for that they would be the same.
-                if had > 0.0 && w < had && t.3 < t.2 && (w + s.rules[t.3].constant).abs() < 0.01 { continue }
+                if !custom && had > 0.0 && w < had && t.3 != NO_WISH && (w + s.rules[t.3].constant).abs() < 0.01 { continue }
                 k.wf64(t.0 + V_FIT_WIDTH, w)
-                let size = natural_size(t.0)
-                for (i, now) in [(t.3, if t.3 < t.2 { size.w } else { size.h }), (t.2, size.h)] {
-                    if (s.rules[i].constant + now).abs() > 0.01 {
+                if label {
+                    if k.r64(t.0 + LB_EXPLICIT) != 0 { continue }
+                    k.wf64(t.0 + LB_PREFER, w)
+                }
+                let size = if custom { guest.ask(t.0, objc.sel("intrinsicContentSize"), [], []).size() } else { natural_size(t.0) }
+                for (axis, i, now) in [(0u32, t.3, if label { size.w } else { NO_METRIC }), (1u32, t.2, size.h)] {
+                    // A subclass may have no intrinsic size until it knows the width.
+                    if i == NO_WISH {
+                        if now == NO_METRIC { continue }
+                        if axis == 0 { s.texts[j].3 = s.rules.len() } else { s.texts[j].2 = s.rules.len() }
+                        wish(mut s, t.0, t.1, axis, now)
+                        again = true
+                    } else if now == NO_METRIC {
+                        for index in i..(i + 2) {
+                            s.rules[index].terms = []
+                            s.rules[index].constant = 0.0
+                        }
+                        if axis == 0 { s.texts[j].3 = NO_WISH } else { s.texts[j].2 = NO_WISH }
+                        again = true
+                    } else if (s.rules[i].constant + now).abs() > 0.01 {
                         s.rules[i].constant = -now
                         s.rules[i + 1].constant = -now
                         again = true

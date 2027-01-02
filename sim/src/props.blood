@@ -1,3 +1,4 @@
+/// Modified to let UILabel distinguish an explicit width from one set by Auto Layout.
 /// Most Objective-C properties only keep a value and ask for a redraw. This table lists them;
 /// each row becomes a getter and a setter, and the object's `dealloc` lets go of what the rows
 /// of its class hold.
@@ -29,7 +30,7 @@ pub enum Kind {
 
 /// Class, name of the getter, offset in the object, kind, and what a change asks for. A row
 /// without a name only says that the object holds something there.
-const TABLE: [(str, str, u64, Kind, uikit.After); 958] = [
+const TABLE: [(str, str, u64, Kind, uikit.After); 957] = [
     ("CALayer", "contentsGravity", graphics.L_GRAVITY, .Object, .Layer)
     ("CALayer", "contentsScale", graphics.L_SCALE, .Double, .Layer)
     ("CALayer", "", graphics.L_MASK, .Object, .Nothing)
@@ -117,7 +118,6 @@ const TABLE: [(str, str, u64, Kind, uikit.After); 958] = [
     ("UILabel", "isEnabled", uikit.LB_ENABLED, .Bool, .Draw)
     ("UILabel", "adjustsFontSizeToFitWidth", uikit.LB_SHRINKS, .Bool, .Draw)
     ("UILabel", "minimumScaleFactor", uikit.LB_LEAST, .Double, .Draw)
-    ("UILabel", "preferredMaxLayoutWidth", uikit.LB_PREFER, .Double, .Size)
     ("UILabel", "shadowColor", uikit.LB_SHADOW, .Object, .Draw)
     ("UILabel", "shadowOffset", uikit.LB_SHADOW_AT, .Pair, .Draw)
     ("UILabel", "lineBreakStrategy", uikit.LB_STRATEGY, .Int, .Size)
