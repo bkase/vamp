@@ -33,8 +33,14 @@ def serve(c):
             elif path == "/slow": time.sleep(0.3); whole("at last")
             elif path == "/never": f.read()
             elif path == "/large": whole("x" * 3_000_000)
-            elif path == "/events":
+            # Modified to delay the first event only for the clock check.
+            elif path in ("/events", "/timed-events"):
                 say("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n")
+                # The delegate holds the response for 100 ms. Without
+                # this head start, two of the five 50 ms intervals can
+                # pass before the first delivery, right at the 150 ms
+                # lower bound. Keep the other streams immediate.
+                if path == "/timed-events": time.sleep(0.1)
                 for i in range(100): say(f"data: {i}\n\n"); time.sleep(0.05)
     except OSError: pass
 

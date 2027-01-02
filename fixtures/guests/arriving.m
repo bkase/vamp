@@ -57,9 +57,9 @@ int main(void) {
         for (NSString *p in @[@"http://192.0.2.1/plain", @"http://127.0.0.2/", @"http://localhost.example.com/", @"http://0.0.0.0/", @"https://localhost/", @"http://localhost:1/"]) ask(one, p.UTF8String, to(@"GET", p));
         [[own downloadTaskWithURL:at(@"/large") completionHandler:^(NSURL *u, NSURLResponse *r, NSError *e) { show("download", [NSData dataWithContentsOfURL:u], r, e); dispatch_semaphore_signal(done); }] resume]; dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
 
-        // What the clock of the app says about pieces that are 50 ms apart.
+        // Modified to measure pieces 50 ms apart after the response hold.
         Watch *w = watch(1, 6, 0); NSURLSession *s = [NSURLSession sessionWithConfiguration:c delegate:w delegateQueue:nil];
-        [[s dataTaskWithURL:at(@"/events")] resume];
+        [[s dataTaskWithURL:at(@"/timed-events")] resume];
         usleep(200000); ask(own, "meanwhile", to(@"GET", @"/plain")); dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
         printf("%d pieces, apart: %s\n", w->pieces, w->last - w->first > 0.15 && w->last - w->first < 2 ? "as sent" : [NSString stringWithFormat:@"%f", w->last - w->first].UTF8String);
         w = watch(0, 0, 0); s = [NSURLSession sessionWithConfiguration:c delegate:w delegateQueue:nil]; [[s dataTaskWithURL:at(@"/events")] resume]; dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER); printf("refused: %d pieces\n", w->pieces);
