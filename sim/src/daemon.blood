@@ -83,6 +83,7 @@
 /// After every act the app gets the time to come to rest, see [[hand.finish]]. For those who want to act
 /// too early (`nav.Act.Early`), a copy of the phone is kept that has not had that time; it takes the
 /// phone's place then.
+/// Modified to send the active keyboard layout with a full UI test tree.
 namespace daemon
 
 pub const LAUNCH: u8 = 1
@@ -1393,6 +1394,7 @@ priv fn look(kind: u8, more: [u8], private_kb: u64) -> (u8, Vec<u8>) needs { std
     // For who asks for everything, also where the keys are, of which the tree has none.
     t.metrics.insert("keyboard", keyboard.seen())
     t.metrics.insert("keyboard_x", uikit.keys_aside().x)
+    keyboard.report_keys(mut t)
     if foundation.is_loading() { t.metrics.insert("loading", 1.0) }
     if kits.asks.refusal() != 0 { t.metrics.insert("asks", kits.asks.refusal().to_f64()) }
     t.metrics.insert("keyboard_covered", if uikit.is_over_keys(geo.point(toolkit.WIDTH / 2.0, toolkit.HEIGHT - keyboard.seen() / 2.0)) { 1.0 } else { 0.0 })

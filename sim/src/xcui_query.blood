@@ -4,6 +4,7 @@
 /// application and its window around everything, types of elements instead of roles, and the keyboard. A query
 /// is a list of [[Step]]s from the application on; [[find]] takes them one after the other. Queries are looked
 /// up only when somebody wants to know something about their elements, and every time anew.
+/// Modified to query the same keyboard plane that the phone displays.
 namespace kits.xcui
 
 // XCUIElementType, with the numbers that apps are compiled with.
@@ -203,7 +204,7 @@ pub fn screen_of(move tree: nav.SemTree, name: str, keys: f64) -> Screen {
     let high = tree.metric("keyboard") ?? if typing { keys } else { 0.0 }
     if high > 0.0 {
         let first = all.len() + 1
-        add_keyboard(mut all, tree.metric("keyboard_x") ?? 0.0, high)
+        add_keyboard(mut all, tree.metric("keyboard_x") ?? 0.0, high, tree)
         // An app may put something over the keys.
         if (tree.metric("keyboard_covered") ?? 0.0) != 0.0 { for i in first..all.len() { all[i].hidden = true } }
     }
@@ -353,11 +354,32 @@ fn bar_of(nodes: [nav.SemNode], under: bool, aside: f64) -> Option<Bar> {
 
 /// The rows of a keyboard's letters.
 const ROWS: [str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
-/// The keyboard, of which the phone tells nothing but where the focus is: about where the keys of the English one are.
-fn add_keyboard(mut all: Vec<Spot>, left: f64, height: f64) {
+/// Use the phone's keyboard when its layout is known. A tap on one
+/// of these keys must reach the keyboard. Typing a character directly
+/// would skip shift, changes of plane and the disabled return key.
+fn add_keyboard(mut all: Vec<Spot>, left: f64, height: f64, tree: nav.SemTree) {
     let top = toolkit.HEIGHT - height
     let board = all.len()
     all.push(Spot { kind: KEYBOARD, frame: nav.Rect.new(left, top, toolkit.WIDTH, height), parent: .Some(1) })
+    if keyboard.reported_keys(tree) is .Some(keys) {
+        let begin = tree.metric("keyboard_keys_y") ?? top
+        let plane = (tree.metric("keyboard_plane") ?? 0.0).to_u64()
+        for q in keys {
+            let r = q.cell()
+            let button = match q.does {
+                .Shift | .Return => true
+                .ToSymbols => q.label == "symbols"
+                .ToNumbers => plane == keyboard.keys.SYMBOLS
+                _ => false
+            }
+            let kind = if button { BUTTON } else { KEY }
+            let item = key(board, kind, q.label, "", nav.Rect.new(left + r.x, begin + r.y, r.w, r.h))
+            item.enabled = q.look != keyboard.keys.Look.Off
+            all.push(item)
+        }
+        return
+    }
+    // Older trees only record a height. Keep the English layout for them.
     let line = 54.0
     let wide = toolkit.WIDTH / 10.0
     let begin = std.num.max(top, toolkit.HEIGHT - 75.0 - 4.0 * line)

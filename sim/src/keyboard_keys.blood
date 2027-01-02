@@ -3,6 +3,7 @@
 ///
 /// Everything is measured from the top left corner of the keys' area, which is as wide as the
 /// screen and lies right above the room for the emoji and the microphone.
+/// Modified to keep the unlabeled number pad slot for taps and UI tests.
 namespace keyboard.keys
 
 /// `UIKeyboardType`.
@@ -36,7 +37,7 @@ pub const LOCKED: u64 = 2
 
 /// What a key does.
 @derive(Copy, Eq, Show)
-pub enum Does { Put, Shift, ToLetters, ToNumbers, ToSymbols, ToDigits, Delete, Return }
+pub enum Does { Put, Shift, ToLetters, ToNumbers, ToSymbols, ToDigits, Delete, Return, Empty }
 
 @derive(Copy, Eq, Show)
 pub enum Look {
@@ -224,7 +225,9 @@ priv fn pad(kind: u64, plane: u64) -> Vec<Key> {
             DECIMAL_PAD => out.push(Key { face: ".", label: ".", look: .Bare, cap: pad_cap(9), size: DIGIT })
             PHONE_PAD => out.push(Key { face: "+*#", label: "Shift", does: .ToSymbols, look: .Bare, cap: pad_cap(9), size: DIGIT })
             NAME_PHONE => out.push(Key { face: "ABC", label: "letters", does: .ToLetters, look: .Bare, cap: pad_cap(9), size: WORD })
-            _ => {}
+            // UI tests see a twelfth key with an empty label. A tap
+            // here should not reach the nearest digit (zero).
+            _ => out.push(Key { face: "", label: "", does: .Empty, look: .Bare, cap: pad_cap(9) })
         }
         out.push(Key { face: "0", label: "0", cap: pad_cap(10), size: DIGIT })
     }

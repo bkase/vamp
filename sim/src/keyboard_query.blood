@@ -1,0 +1,26 @@
+/// UI tests run in another process. Send the active keyboard layout in
+/// the full tree only, alongside its height and offset. The labels and
+/// frames come from the same keys as on the phone.
+namespace keyboard
+
+pub fn report_keys(mut tree: nav.SemTree) needs { std.Unsafe } {
+    if seen() <= 0.0 { return }
+    tree.metrics.insert("keyboard_kind", word(KIND).to_f64())
+    tree.metrics.insert("keyboard_plane", word(PLANE).to_f64())
+    tree.metrics.insert("keyboard_shift", word(SHIFT).to_f64())
+    tree.metrics.insert("keyboard_return", word(RETURNS).to_f64())
+    tree.metrics.insert("keyboard_wait", if must_wait() { 1.0 } else { 0.0 })
+    // The app can supply an accessory above the keyboard. Its height
+    // counts toward seen(), but does not move the keys.
+    tree.metrics.insert("keyboard_keys_y", top() + full_height() - keys_height() + keys_top())
+}
+
+/// A height alone, as in earlier trees, does not identify a layout.
+pub fn reported_keys(tree: nav.SemTree) -> Option<Vec<keyboard.keys.Key>> {
+    let kind = tree.metric("keyboard_kind") ?? return .None
+    let plane = (tree.metric("keyboard_plane") ?? 0.0).to_u64()
+    let shift = (tree.metric("keyboard_shift") ?? 0.0).to_u64()
+    let returns = (tree.metric("keyboard_return") ?? 0.0).to_u64()
+    let waits = (tree.metric("keyboard_wait") ?? 0.0) != 0.0
+    .Some(keyboard.keys.all(kind.to_u64(), plane, shift, returns, false, waits))
+}

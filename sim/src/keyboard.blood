@@ -8,6 +8,7 @@
 ///
 /// How much of the screen it takes is [[height]]; the frameworks lay out their windows anew when
 /// that changes, see `toolkit.update`.
+/// Modified to leave the empty cell on number pads blank.
 namespace keyboard
 
 /// What a text wants from the keyboard.
@@ -477,6 +478,7 @@ const SPREAD: f64 = 2.0
 const CAPITAL: f64 = 0.705
 
 priv fn draw_key(l: u64, q: keyboard.keys.Key, pressed: bool, c: Colors) needs { std.Unsafe, k.Sys } {
+    if q.does == .Empty { layer.flag(l, layer.HIDDEN, true); return }
     let cell = q.cell()
     layer.frame(l, cell.x, cell.y + keys_top(), cell.w, cell.h)
     layer.flag(l, layer.HIDDEN, false)

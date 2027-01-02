@@ -1,0 +1,47 @@
+/// A query can run in a different process. Give it only the layout
+/// a phone reported in the tree.
+namespace kits.xcui
+
+priv fn board_kind(kind: u64) -> nav.SemTree {
+    nav.SemTree.new().with_metric("keyboard", 291.0).with_metric("keyboard_kind", kind.to_f64()).with_metric("keyboard_keys_y", 583.0)
+}
+
+test "keyboard queries follow the number pad and keep its decimal separator" {
+    let digits = screen_of(board_kind(keyboard.keys.NUMBER_PAD), "", 0.0)
+    let decimal = screen_of(board_kind(keyboard.keys.DECIMAL_PAD).with_metric("keyboard_x", 21.0), "", 0.0)
+    let names = [q.label.clone() for q in digits.all if q.kind == KEY]
+    assert names.contains("7") && !names.contains(".") && !names.contains("q")
+    assert names.len() == 12 && names[9] == "" && names[10] == "0"
+    let dot = [q.clone() for q in decimal.all if q.kind == KEY && q.label == "."]
+    assert dot.len() == 1 && dot[0].types.is_empty() && dot[0].is_hittable()
+    let keys = keyboard.keys.all(keyboard.keys.DECIMAL_PAD, 0, 0, 0, false, false)
+    let expected = [q.cell() for q in keys if q.label == "."][0]
+    assert dot[0].frame == nav.Rect.new(expected.x + 21.0, expected.y + 583.0, expected.w, expected.h)
+    let board = [i for i in 0..decimal.all.len() if decimal.all[i].kind == KEYBOARD]
+    assert board.len() == 1 && dot[0].parent == .Some(board[0])
+}
+
+test "keyboard queries track case and the number and symbol planes" {
+    let upper = screen_of(board_kind(0).with_metric("keyboard_shift", 1.0), "", 0.0)
+    let numbers = screen_of(board_kind(0).with_metric("keyboard_plane", 1.0), "", 0.0)
+    let symbols = screen_of(board_kind(0).with_metric("keyboard_plane", 2.0), "", 0.0)
+    let caps = [q.label.clone() for q in upper.all if q.kind == KEY]
+    let nums = [q.label.clone() for q in numbers.all if q.kind == KEY]
+    let signs = [q.label.clone() for q in symbols.all if q.kind == KEY]
+    assert caps.contains("A") && !caps.contains("a") && caps.contains("numbers")
+    assert nums.contains("9") && !nums.contains("A") && nums.contains("letters")
+    assert [q.label.clone() for q in numbers.all if q.kind == BUTTON && q.label == "symbols"] == ["symbols"]
+    assert [q.label.clone() for q in symbols.all if q.kind == BUTTON && q.label == "numbers"] == ["numbers"]
+    assert signs.contains("[") && !signs.contains("9") && signs.contains("letters")
+}
+
+test "keyboard queries preserve the return key state and obstructions" {
+    let t = board_kind(keyboard.keys.EMAIL).with_metric("keyboard_return", 6.0)
+    let waiting = screen_of(t.clone().with_metric("keyboard_wait", 1.0), "", 0.0)
+    let ready = screen_of(t.clone(), "", 0.0)
+    let hidden = screen_of(t.with_metric("keyboard_covered", 1.0), "", 0.0)
+    assert [q.enabled for q in waiting.all if q.kind == BUTTON && q.label == "search"] == [false]
+    assert [q.enabled for q in ready.all if q.kind == BUTTON && q.label == "search"] == [true]
+    assert [q.is_hittable() for q in hidden.all if q.kind == KEY && q.label == "@"] == [false]
+    assert [q.is_hittable() for q in ready.all if q.kind == KEY && q.label == "@"] == [true]
+}

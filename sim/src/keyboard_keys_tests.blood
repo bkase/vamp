@@ -1,3 +1,4 @@
+/// Modified to check the empty number pad key under a finger.
 namespace keyboard.keys_tests
 
 fn named(keys: [keyboard.keys.Key], label: str) -> keyboard.keys.Key {
@@ -28,7 +29,9 @@ test "number pads have what their type needs" {
     assert named(whole, "5").cell().w == 138.0
     assert named(whole, "0").cell().y == 162.0
     let parts = keyboard.keys.all(keyboard.keys.DECIMAL_PAD, 0, 0, 0, false, false)
-    assert whole.len() + 1 == parts.len()
+    assert whole.len() == 12 && whole.len() == parts.len()
+    let blank = keyboard.keys.at(whole, geo.point(65.0, 190.0)) ?? 99
+    assert blank == 9 && whole[blank].does == .Empty
     assert named(parts, ".").does == .Put
 }
 
