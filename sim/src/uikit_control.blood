@@ -3,6 +3,7 @@
 ///
 /// What moves in a control is a record of its own under the view's, a *piece*. `control_ops` puts
 /// the pieces where the control's values say; inside an animation block they move there.
+/// Modified to draw and drive UIPageControl progress indicators.
 namespace uikit
 
 // UIControl, after the view's fields.
@@ -55,6 +56,7 @@ const PG_NOW: u64 = CT_BYTES + 8
 const PG_TINT: u64 = CT_BYTES + 16
 const PG_NOW_TINT: u64 = CT_BYTES + 24
 const PG_HIDES: u64 = CT_BYTES + 32
+const PG_PROGRESS: u64 = CT_BYTES + 40
 
 // UIActivityIndicatorView and UIProgressView, which are no controls. Their pieces are where a
 // control's are.
@@ -128,10 +130,12 @@ pub enum ControlFn {
     StepValue, StepSet, StepAgain, StepPicture, StepSetPicture,
     SpinInit, SpinStart, SpinStop, SpinOn, ProgressInit, Progress, ProgressSet, ProgressSetMoving,
     Shown, SetShown, ShownChanged, ShowNow, ActionNew, ActionNewFull, ActionPerform, ItemDealloc, MenuNew, MenuNewFull,
-    MenuNewChildren, MenuReplace, ItemCopy, PageSize, TrackRect, ThumbRect, LowRect, HighRect, WellChosen
+    MenuNewChildren, MenuReplace, ItemCopy, PageSize, TrackRect, ThumbRect, LowRect, HighRect, WellChosen,
+    PageProgress, SetPageProgress, PageWindow, Fraction, SetFraction, PageVisible, EndProgress,
+    TimerInit, PageDuration, SetPageDuration, TimerRuns, ResumeTimer, PauseTimer, TimerFrame
 }
 
-const CONTROL_TABLE: [(str, ControlFn); 71] = [
+const CONTROL_TABLE: [(str, ControlFn); 85] = [
     ("-[UIControl initWithFrame:primaryAction:]", .InitWithAction)
     ("-[UIControl addTarget:action:forControlEvents:]", .AddTarget)
     ("-[UIControl removeTarget:action:forControlEvents:]", .RemoveTarget)
@@ -181,6 +185,20 @@ const CONTROL_TABLE: [(str, ControlFn); 71] = [
     ("-[UIStepper setBackgroundImage:forState:]", .StepSetPicture)
     ("-[UIStepper setDividerImage:forLeftSegmentState:rightSegmentState:]", .StepSetPicture)
     ("-[UIPageControl sizeForNumberOfPages:]", .PageSize)
+    ("-[UIPageControl progress]", .PageProgress)
+    ("-[UIPageControl setProgress:]", .SetPageProgress)
+    ("-[UIPageControl didMoveToWindow]", .PageWindow)
+    ("-[UIPageControlProgress currentProgress]", .Fraction)
+    ("-[UIPageControlProgress setCurrentProgress:]", .SetFraction)
+    ("-[UIPageControlProgress isProgressVisible]", .PageVisible)
+    ("-[UIPageControlProgress dealloc]", .EndProgress)
+    ("-[UIPageControlTimerProgress initWithPreferredDuration:]", .TimerInit)
+    ("-[UIPageControlTimerProgress durationForPage:]", .PageDuration)
+    ("-[UIPageControlTimerProgress setDuration:forPage:]", .SetPageDuration)
+    ("-[UIPageControlTimerProgress isRunning]", .TimerRuns)
+    ("-[UIPageControlTimerProgress resumeTimer]", .ResumeTimer)
+    ("-[UIPageControlTimerProgress pauseTimer]", .PauseTimer)
+    ("", .TimerFrame)
     ("-[UIColorWell colorPickerViewController:didSelectColor:continuously:]", .WellChosen)
     ("-[UIActivityIndicatorView initWithActivityIndicatorStyle:]", .SpinInit)
     ("-[UIActivityIndicatorView startAnimating]", .SpinStart)
@@ -205,7 +223,7 @@ const CONTROL_TABLE: [(str, ControlFn); 71] = [
     ("-[UIMenu menuByReplacingChildren:]", .MenuReplace)
 ]
 
-const CONTROL_CLASSES: [part.Class; 16] = [
+const CONTROL_CLASSES: [part.Class; 18] = [
     part.Class { name: "UIControl", parent: "UIView", size: CT_BYTES }
     part.Class { name: "UIButton", parent: "UIControl", size: BT_BYTES }
     part.Class { name: "UIButtonConfiguration", parent: "NSObject", size: BC_BYTES }
@@ -215,6 +233,8 @@ const CONTROL_CLASSES: [part.Class; 16] = [
     part.Class { name: "UIStepper", parent: "UIControl", size: STEPPER_BYTES }
     part.Class { name: "UISegmentedControl", parent: "UIControl", size: SEGMENTS_BYTES }
     part.Class { name: "UIPageControl", parent: "UIControl", size: CONTROL_BYTES }
+    part.Class { name: "UIPageControlProgress", parent: "NSObject", size: PP_BYTES }
+    part.Class { name: "UIPageControlTimerProgress", parent: "UIPageControlProgress", size: PP_BYTES }
     part.Class { name: "UIColorWell", parent: "UIControl", size: CONTROL_BYTES }
     part.Class { name: "UITableViewIndex", parent: "UIControl", size: IX_BYTES }
     part.Class { name: "UIActivityIndicatorView", parent: "UIView", size: CONTROL_BYTES }
@@ -337,6 +357,7 @@ priv fn start_indicator(v: u64, kind: u64) needs { guest.App } {
 /// Lets go of what a control holds besides its properties.
 priv fn end_control(v: u64) needs { guest.App } {
     if kind_of(v) == STEPPER { end_stepper(v) }
+    if kind_of(v) == PAGES { drop_page_progress(v) }
     if kind_of(v) == INDEX { objc.release(k.r64(v + IX_TITLES)) }
     let rows = seq.items(v + CT_ACTIONS)
     seq.clear(v + CT_ACTIONS)
@@ -500,7 +521,10 @@ priv fn thumb_rect(v: u64, track: geo.Rect, part: f64) -> geo.Rect needs { std.U
 /// From one dot of a `UIPageControl` to the next, and how high it is.
 const PAGE_DOT_STEP: f64 = 53.0 / 3.0
 const PAGE_DOTS_HEIGHT: f64 = 77.0 / 3.0
-priv fn dots_size(n: u64) -> geo.Size { geo.size(n.to_f64() * PAGE_DOT_STEP + 20.0, PAGE_DOTS_HEIGHT) }
+priv fn dots_size(v: u64, n: u64) -> geo.Size needs { std.Unsafe } {
+    let slots = n.to_f64() + if k.r64(v + PG_PROGRESS) == 0 { 0.0 } else { 1.0 }
+    geo.size(slots * PAGE_DOT_STEP + 20.0, PAGE_DOTS_HEIGHT)
+}
 priv fn page_ops(v: u64, b: geo.Rect) -> Vec<draw.Op> needs { guest.App } {
     let out: Vec<draw.Op> = []
     let n = k.r64(v + PG_COUNT)
@@ -508,9 +532,24 @@ priv fn page_ops(v: u64, b: geo.Rect) -> Vec<draw.Op> needs { guest.App } {
     // White unless the app says something else, for dots on pictures.
     let ink = if k.r64(v + PG_NOW_TINT) != 0 { word_in(k.r64(v + PG_NOW_TINT), v) } else { 0xffffffff }
     let faint = if k.r64(v + PG_TINT) != 0 { word_in(k.r64(v + PG_TINT), v) } else { 0xffffff73 }
-    let x = geo.up_to_pixel((b.w - (n.to_f64() * PAGE_DOT_STEP - (PAGE_DOT_STEP - 8.0))) / 2.0)
+    let progress = k.r64(v + PG_PROGRESS)
+    let extra = if progress != 0 && k.r64(progress + PP_VISIBLE) != 0 { PAGE_DOT_STEP } else { 0.0 }
+    let x = geo.up_to_pixel((b.w - (n.to_f64() * PAGE_DOT_STEP - (PAGE_DOT_STEP - 8.0) + extra)) / 2.0)
+    let y = (b.h - 8.0) / 2.0
     let leftward = flows_left(v)
-    for i in 0..n { out.push(bar(geo.rect(x + i.to_f64() * PAGE_DOT_STEP, (b.h - 8.0) / 2.0, 8.0, 8.0), 4.0, if (if leftward { n - 1 - i } else { i }) == k.r64(v + PG_NOW) { ink } else { faint })) }
+    for i in 0..n {
+        let active = (if leftward { n - 1 - i } else { i }) == k.r64(v + PG_NOW)
+        let at = x + i.to_f64() * PAGE_DOT_STEP
+        if active && extra > 0.0 {
+            out.push(bar(geo.rect(at, y, 8.0 + extra, 8.0), 4.0, faint))
+            let fill = extra * k.rf64(progress + PP_VALUE)
+            let start = if leftward { at + extra - fill } else { at }
+            out.push(bar(geo.rect(start, y, 8.0 + fill, 8.0), 4.0, ink))
+            x += extra
+        } else {
+            out.push(bar(geo.rect(at, y, 8.0, 8.0), 4.0, if active { ink } else { faint }))
+        }
+    }
     out
 }
 
@@ -585,6 +624,7 @@ priv fn control_moved(c: u64, phase: u64, there: geo.Point) needs { guest.App } 
         SLIDER => slider_moved(c, phase, p)
         SEGMENTS => segments_moved(c, phase, p)
         STEPPER => if phase == BEGAN { stepper_down(c, p) }
+        PAGES => if phase == MOVED && k.r64(c + PG_PROGRESS) != 0 && flagged(guest.tell(c, "allowsContinuousInteraction", [])) { page_visibility(c, false) }
         INDEX => index_pointed(c, p)
         _ => {}
     }
@@ -594,6 +634,7 @@ priv fn control_left(c: u64) needs { guest.App } {
     match kind_of(c) {
         SEGMENTS => segments_left(c)
         STEPPER => stepper_left(c)
+        PAGES => page_visibility(c, true)
         INDEX => index_left(c)
         _ => {}
     }
@@ -635,8 +676,7 @@ priv fn control_pressed(c: u64, there: geo.Point) needs { guest.App } {
             let now = k.r64(c + PG_NOW)
             let next = if p.x < bounds_of(c).w / 2.0 { if now == 0 { 0 } else { now - 1 } } else { std.num.min(now + 1, std.num.max(k.r64(c + PG_COUNT), 1) - 1) }
             if next == now { return }
-            k.w64(c + PG_NOW, next)
-            redraw(c)
+            let _ = guest.tell(c, "setCurrentPage:", [next])
             send_events(c, VALUE_CHANGED, 0)
         }
         BUTTON => if k.r64(c + BT_MENU) != 0 && k.r64(c + BT_MENU_FIRST) != 0 { show_menu(c, menu_of(c)) }
@@ -775,7 +815,35 @@ priv fn control_call(index: u64, f: frame.Frame) needs { guest.App } {
             let _ = graphics.keep(o + stepper_place(CONTROL_TABLE[index].0), f.x(2))
             redraw(o)
         }
-        .PageSize => geo.ret_size(f, dots_size(f.x(2)))
+        .PageSize => geo.ret_size(f, dots_size(o, f.x(2)))
+        .PageProgress => f.ret(k.r64(o + PG_PROGRESS))
+        .SetPageProgress => set_page_progress(o, f.x(2))
+        .PageWindow => sync_page_timer(k.r64(o + PG_PROGRESS))
+        .Fraction => f.set_s(0, k.rf64(o + PP_VALUE).to_f32())
+        .SetFraction => set_page_fraction(o, f.s(0).to_f64())
+        .PageVisible => f.ret(k.r64(o + PP_VISIBLE))
+        .EndProgress => {
+            stop_page_timer(o)
+            seq.clear(o + PP_TIMES)
+            props.release_all(o)
+            objc.dispose(o)
+        }
+        .TimerInit => {
+            k.wf64(o + PP_PREFERRED, f.d(0))
+            f.ret(o)
+        }
+        .PageDuration => f.ret_d(page_duration(o, f.x(2)))
+        .SetPageDuration => set_page_duration(o, f.x(2), f.d(0))
+        .TimerRuns => f.ret(if k.r64(o + PP_JOB) == 0 { 0 } else { 1 })
+        .ResumeTimer => {
+            k.w64(o + PP_WANTED, 1)
+            sync_page_timer(o)
+        }
+        .PauseTimer => {
+            k.w64(o + PP_WANTED, 0)
+            stop_page_timer(o)
+        }
+        .TimerFrame => page_timer_frame(o)
         .WellChosen => well_chosen(o, f.x(3))
         .SpinInit => {
             let size = if f.x(2) == 101 || f.x(2) == 0 { 37.0 } else { 20.0 }
