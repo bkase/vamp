@@ -1,3 +1,4 @@
+/// Modified to draw configured view corners independently of CALayer.cornerRadius.
 /// The picture of an app: a tree of layers in the app's own memory, so a fork has its own copy.
 /// UIKit, SwiftUI and anything else that draws keep this tree up to date; `picture` turns it into
 /// a display list, `hit` finds what is under a finger, `outline` describes it for the inspector.
@@ -100,7 +101,8 @@ const E_TRAITS: u64 = 120
 const E_ACTIONS: u64 = 128
 /// Bits that the element would have by itself, and has not.
 const E_FEWER: u64 = 136
-const EXTRA_BYTES: u64 = 144
+const E_VIEW_RADIUS: u64 = 144
+const EXTRA_BYTES: u64 = 152
 
 // What an element is, in the bits of UIKit's `UIAccessibilityTraits`.
 pub const TRAIT_BUTTON: u64 = 1
@@ -693,12 +695,21 @@ priv fn paint_as(mut out: Vec<draw.Op>, l: u64, s: u64, around: Vec<draw.Op>) ne
     } else { paint_inside(mut out, l, s, opacity, around) }
 }
 
+/// UIKit can round a view without changing what the app reads back from its CALayer.
+pub fn set_view_radius(l: u64, radius: f64) needs { std.Unsafe, k.Sys } { put_extra(l, E_VIEW_RADIUS, radius.to_bits()) }
+pub fn configured_radius(l: u64, fallback: f64) -> f64 needs { std.Unsafe } {
+    let e = k.r64(l + EXTRA)
+    if e != 0 && k.rf64(e + E_VIEW_RADIUS) > 0.0 { k.rf64(e + E_VIEW_RADIUS) } else { fallback }
+}
+
 /// How round the corners of a layer are; not rounder than makes half a circle of its shorter side.
-priv fn rounding(l: u64) -> f64 needs { std.Unsafe } { std.num.min(get(l, RADIUS), std.num.max(std.num.min(get(l, W), get(l, H)) / 2.0, 0.0)) }
+priv fn rounding(l: u64) -> f64 needs { std.Unsafe } {
+    std.num.min(configured_radius(l, get(l, RADIUS)), std.num.max(std.num.min(get(l, W), get(l, H)) / 2.0, 0.0))
+}
 
 /// The outline of a layer, with round corners where it has some.
 pub fn outline_of(l: u64) -> Vec<f32> needs { std.Unsafe } {
-    if is(l, SQUARES) || get(l, RADIUS) <= 0.0 { return cornered(l) }
+    if is(l, SQUARES) || rounding(l) <= 0.0 { return cornered(l) }
     let p = path.new()
     let r = rounding(l)
     p.add_rounded(geo.rect(0.0, 0.0, get(l, W), get(l, H)), [geo.size(r, r), geo.size(r, r), geo.size(r, r), geo.size(r, r)], true)
