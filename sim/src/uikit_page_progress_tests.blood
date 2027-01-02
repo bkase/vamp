@@ -1,0 +1,152 @@
+namespace uikit
+
+priv fn timer_fraction(p: u64) -> f64 needs { guest.App } {
+    f32.from_bits(guest.ask(p, objc.sel("currentProgress"), [], []).d[0].to_bits().to_u32()).to_f64()
+}
+
+priv fn move_fraction(p: u64, to: f32) needs { guest.App } {
+    let _ = guest.ask(p, objc.sel("setCurrentProgress:"), [], [f64.from_bits(to.to_bits().to_u64())])
+}
+
+test "page progress widens the control, clamps its value and follows a new page" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let pool = objc.pool_push()
+            let v = new_view("UIPageControl", geo.rect(0.0, 0.0, 200.0, 44.0))
+            let _ = guest.tell(v, "setNumberOfPages:", [3])
+            let p = guest.tell(part.class("UIPageControlProgress"), "new", [])
+            probe.must("progress object", p != 0)
+            let before = guest.ask(v, objc.sel("sizeForNumberOfPages:"), [3], []).d[0]
+            move_fraction(p, 1.5)
+            probe.must("upper bound", timer_fraction(p) == 1.0)
+            move_fraction(p, -0.5)
+            probe.must("lower bound", timer_fraction(p) == 0.0)
+            move_fraction(p, 0.75)
+            let _ = guest.tell(v, "setProgress:", [p])
+            let after = guest.ask(v, objc.sel("sizeForNumberOfPages:"), [3], []).d[0]
+            probe.must("room for one more dot", (after - before - 53.0 / 3.0).abs() < 0.01)
+            probe.must("visible", guest.tell(p, "isProgressVisible", []) != 0)
+            let _ = guest.tell(v, "setCurrentPage:", [0])
+            probe.must("no change", timer_fraction(p) == 0.75)
+            let _ = guest.tell(v, "setCurrentPage:", [1])
+            probe.must("new page", timer_fraction(p) == 0.0)
+            let weak = world.statics(8)
+            let _ = objc.store_weak(weak, p)
+            objc.release(p)
+            probe.must("kept by control", k.r64(weak) != 0)
+            let _ = guest.tell(v, "setProgress:", [0])
+            probe.must("released", k.r64(weak) == 0)
+            objc.pool_pop(pool)
+            probe.leave()
+        }
+    } }
+}
+
+test "page progress stores only nonzero durations and holds its delegate weakly" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let pool = objc.pool_push()
+            let obj = guest.tell(part.class("UIPageControlTimerProgress"), "alloc", [])
+            let p = guest.ask(obj, objc.sel("initWithPreferredDuration:"), [], [2.5]).x
+            probe.must("timer object", p != 0)
+            let set = objc.sel("setDuration:forPage:")
+            let duration = objc.sel("durationForPage:")
+            let _ = guest.ask(p, set, [1], [1.25])
+            let _ = guest.ask(p, set, [5], [0.5])
+            let _ = guest.ask(p, set, [1], [1.5])
+            let _ = guest.ask(p, objc.sel("setPreferredDuration:"), [], [4.0])
+            probe.must("default", guest.ask(p, duration, [0], []).d[0] == 4.0)
+            probe.must("custom", guest.ask(p, duration, [1], []).d[0] == 1.5)
+            let _ = guest.ask(p, set, [1], [0.0])
+            probe.must("cleared", guest.ask(p, duration, [1], []).d[0] == 4.0)
+            probe.must("another page", guest.ask(p, duration, [5], []).d[0] == 0.5)
+            let d = guest.tell(part.class("NSObject"), "new", [])
+            let _ = guest.tell(p, "setDelegate:", [d])
+            probe.must("delegate set", guest.tell(p, "delegate", []) == d)
+            objc.release(d)
+            probe.must("delegate released", guest.tell(p, "delegate", []) == 0)
+            objc.release(p)
+            objc.pool_pop(pool)
+            probe.leave()
+        }
+    } }
+}
+
+test "page progress stops when replaced and remembers a request to run" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let pool = objc.pool_push()
+            let w = new_view("UIWindow", geo.rect(0.0, 0.0, 320.0, 600.0))
+            let v = new_view("UIPageControl", geo.rect(0.0, 0.0, 200.0, 44.0))
+            let _ = guest.tell(v, "setNumberOfPages:", [3])
+            let obj = guest.tell(part.class("UIPageControlTimerProgress"), "alloc", [])
+            let p = guest.ask(obj, objc.sel("initWithPreferredDuration:"), [], [1.0]).x
+            probe.must("timer object", p != 0)
+            let _ = guest.tell(v, "setProgress:", [p])
+            let _ = guest.tell(p, "resumeTimer", [])
+            probe.must("not yet in a window", guest.tell(p, "isRunning", []) == 0)
+            add_view(w, v)
+            probe.must("attached", guest.tell(p, "isRunning", []) != 0)
+            let _ = guest.tell(v, "setProgress:", [0])
+            probe.must("old timer stopped", guest.tell(p, "isRunning", []) == 0)
+            let _ = guest.tell(v, "setProgress:", [p])
+            probe.must("resumed", guest.tell(p, "isRunning", []) != 0)
+            let _ = guest.tell(p, "pauseTimer", [])
+            probe.must("paused", guest.tell(p, "isRunning", []) == 0)
+            let _ = guest.tell(v, "setProgress:", [0])
+            objc.release(p)
+            objc.pool_pop(pool)
+            probe.leave()
+        }
+    } }
+}
+
+// Skip whole stretches of virtual time between frames, including time spent paused.
+priv fn elapse_pages(ns: u64) needs { guest.App } {
+    sched.pass_time(sched.now() + ns)
+    let _ = runloop.run_once(sched.now())
+}
+
+test "page progress uses elapsed time, stops at the end and optionally loops" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let pool = objc.pool_push()
+            let w = new_view("UIWindow", geo.rect(0.0, 0.0, 320.0, 600.0))
+            let v = new_view("UIPageControl", geo.rect(0.0, 0.0, 200.0, 44.0))
+            add_view(w, v)
+            let _ = guest.tell(v, "setNumberOfPages:", [2])
+            let obj = guest.tell(part.class("UIPageControlTimerProgress"), "alloc", [])
+            let p = guest.ask(obj, objc.sel("initWithPreferredDuration:"), [], [1.0]).x
+            let _ = guest.ask(p, objc.sel("setDuration:forPage:"), [1], [0.5])
+            let _ = guest.tell(v, "setProgress:", [p])
+            let _ = guest.tell(p, "resumeTimer", [])
+            elapse_pages(250_000_000)
+            probe.must("a quarter", timer_fraction(p) == 0.25)
+            let _ = guest.tell(p, "pauseTimer", [])
+            elapse_pages(2_000_000_000)
+            probe.must("unchanged", timer_fraction(p) == 0.25)
+            let _ = guest.tell(p, "resumeTimer", [])
+            elapse_pages(750_000_000)
+            probe.must("advanced", guest.tell(v, "currentPage", []) == 1 && timer_fraction(p) == 0.0)
+            elapse_pages(250_000_000)
+            probe.must("custom duration", timer_fraction(p) == 0.5)
+            elapse_pages(250_000_000)
+            probe.must("finished", guest.tell(p, "isRunning", []) == 0 && timer_fraction(p) == 1.0)
+            let _ = guest.tell(p, "setResetsToInitialPageAfterEnd:", [1])
+            move_fraction(p, 0.75)
+            let _ = guest.tell(p, "resumeTimer", [])
+            elapse_pages(125_000_000)
+            probe.must("back to start", guest.tell(v, "currentPage", []) == 0 && timer_fraction(p) == 0.0)
+            probe.must("still running", guest.tell(p, "isRunning", []) != 0)
+            let _ = guest.tell(v, "removeFromSuperview", [])
+            probe.must("stopped offscreen", guest.tell(p, "isRunning", []) == 0)
+            objc.release(p)
+            objc.pool_pop(pool)
+            probe.leave()
+        }
+    } }
+}

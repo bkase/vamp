@@ -10,6 +10,7 @@
 ///   what that word of [[AFTER]] means.
 /// - [[DOES]] lists methods that need no code, written like `does` there.
 /// - Methods with code are rows of [[uikit]]'s LATE_TABLE.
+/// Modified to give UIPageControl.progress its own implementation.
 namespace late
 
 const AFTER: [(str, uikit.After); 10] = [
@@ -27,7 +28,7 @@ const VALUES: [(str, str); 79] = [
     ("UIButton", "reversesTitleShadowWhenHighlighted:bool adjustsImageWhenHighlighted:bool=1>face adjustsImageWhenDisabled:bool=1>face showsTouchWhenHighlighted:bool isPointerInteractionEnabled:bool pointerStyleProvider:block preferredMenuElementOrder:int preferredBehavioralStyle:int behavioralStyle:int! isHovered:bool! isHeld:bool! adjustsImageSizeForAccessibilityContentSizeCategory:bool")
     ("UISwitch", "onImage:object offImage:object title:copied preferredStyle:int style:int=2!")
     ("UISlider", "preferredBehavioralStyle:int behavioralStyle:int!")
-    ("UIPageControl", "backgroundStyle:int>draw direction:int>size interactionState:int! allowsContinuousInteraction:bool=1 preferredIndicatorImage:object>size preferredCurrentPageIndicatorImage:object>size progress:object defersCurrentPageDisplay:bool")
+    ("UIPageControl", "backgroundStyle:int>draw direction:int>size interactionState:int! allowsContinuousInteraction:bool=1 preferredIndicatorImage:object>size preferredCurrentPageIndicatorImage:object>size defersCurrentPageDisplay:bool")
     ("UIProgressView", "progressImage:object>draw trackImage:object>draw")
     ("UITextField", "background:object>draw disabledBackground:object>draw allowsEditingTextAttributes:bool typingAttributes:copied clearsOnInsertion:bool interactionState:object smartDashesType:int smartInsertDeleteType:int passwordRules:copied inlinePredictionType:int writingToolsBehavior:int allowedWritingToolsResultOptions:int mathExpressionCompletionType:int markedTextStyle:copied textDragDelegate:weak textDropDelegate:weak textDragOptions:int textPasteDelegate:weak conversationContext:object isTextDragActive:bool! isTextDropActive:bool! textDragInteraction:object! textDropInteraction:object!")
     ("UITextView", "allowsEditingTextAttributes:bool clearsOnInsertion:bool usesStandardTextScaling:bool isFindInteractionEnabled:bool borderStyle:int>draw textFormattingConfiguration:copied textHighlightAttributes:copied writingToolsDelegate:weak isWritingToolsActive:bool! interactionState:object spellCheckingType:int smartQuotesType:int smartDashesType:int smartInsertDeleteType:int enablesReturnKeyAutomatically:bool isSecureTextEntry:bool>draw textContentType:copied passwordRules:copied inlinePredictionType:int writingToolsBehavior:int allowedWritingToolsResultOptions:int mathExpressionCompletionType:int textDragDelegate:weak textDropDelegate:weak textDragOptions:int textPasteDelegate:weak markedTextStyle:copied linkTextAttributes:copied>draw")

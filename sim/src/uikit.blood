@@ -4,6 +4,7 @@
 ///
 /// Every view, controller and gesture recognizer keeps its state in its own object, at offsets
 /// named by constants. What there is only one of sits in this library's words of the world.
+/// Modified to reset progress on page changes.
 namespace uikit
 
 // The parts, from `api.PARTS` on. Written out, because only plain numbers can be matched on.
@@ -61,6 +62,8 @@ pub enum After {
     Layer
     /// A view shows something else.
     Draw
+    /// A page control moved to another page.
+    Page
     /// A view's subviews may go elsewhere.
     Layout
     /// What is behind a cell's content: something to draw, or a view of its own.
@@ -100,6 +103,7 @@ pub fn changed(o: u64, what: After) needs { guest.App } {
         .Nothing => {}
         .Layer => graphics.refresh(o)
         .Draw => redraw(o)
+        .Page => page_changed(o)
         .Back => {
             redraw(o)
             needs_layout(o)

@@ -1,6 +1,7 @@
 /// What differs from one kind of view to the next: its natural size, how it lays out what is in
 /// it, and what it lets go of at the end. The rest of UIKit asks here instead of knowing kinds.
 /// Also UIImageView, which has little more to it than this.
+/// Modified to include a page control's progress in its intrinsic size.
 namespace uikit
 
 // UIImageView, after the view's fields.
@@ -53,7 +54,7 @@ priv fn natural_size(v: u64) -> geo.Size needs { guest.App } {
         STEPPER => geo.size(94.0, 32.0)
         WELL => geo.size(swiftui.colorwells.SIZE, swiftui.colorwells.SIZE)
         SEGMENTS => segments_natural(v)
-        PAGES => if k.r64(v + PG_COUNT) == 0 { geo.size(0.0, 0.0) } else { dots_size(k.r64(v + PG_COUNT)) }
+        PAGES => if k.r64(v + PG_COUNT) == 0 { geo.size(0.0, 0.0) } else { dots_size(v, k.r64(v + PG_COUNT)) }
         SPINNER => if k.r64(v + IN_STYLE) == 101 { geo.size(37.0, 37.0) } else { geo.size(20.0, 20.0) }
         PROGRESS => geo.size(NO_METRIC, if k.r64(v + IN_STYLE) == BAR_STYLE { 5.0 / 3.0 } else { 4.0 })
         FIELD => field_natural(v)

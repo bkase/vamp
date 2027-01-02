@@ -1,0 +1,190 @@
+/// UIPageControlProgress and UIPageControlTimerProgress. The control owns its progress. A
+/// timer can be asked to run before the control has a window, and suspended by detaching it.
+/// Keep both the request and the active run-loop job in guest memory so a fork owns its clock.
+namespace uikit
+
+const PP_VIEW: u64 = 8
+const PP_VISIBLE: u64 = 16
+const PP_VALUE: u64 = 24
+const PP_DELEGATE: u64 = 32
+const PP_PREFERRED: u64 = 40
+const PP_TIMES: u64 = 48
+const PP_RESETS: u64 = 56
+const PP_WANTED: u64 = 64
+const PP_JOB: u64 = 72
+const PP_START: u64 = 80
+const PP_BASE: u64 = 88
+const PP_BYTES: u64 = 96
+
+priv fn drop_page_progress(v: u64) needs { guest.App } {
+    let p = k.r64(v + PG_PROGRESS)
+    if p == 0 { return }
+    k.w64(v + PG_PROGRESS, 0)
+    k.w64(p + PP_VIEW, 0)
+    stop_page_timer(p)
+    objc.release(p)
+}
+
+priv fn set_page_progress(v: u64, p: u64) needs { guest.App } {
+    let _ = objc.retain(p)
+    drop_page_progress(v)
+    if p != 0 {
+        let old = k.r64(p + PP_VIEW)
+        if old != 0 {
+            drop_page_progress(old)
+            changed(old, .Size)
+        }
+        k.w64(v + PG_PROGRESS, p)
+        k.w64(p + PP_VIEW, v)
+        k.w64(p + PP_VISIBLE, 0)
+    }
+    changed(v, .Size)
+    page_visibility(v, true)
+}
+
+priv fn page_visibility(v: u64, visible: bool) needs { guest.App } {
+    let p = k.r64(v + PG_PROGRESS)
+    if p == 0 || (k.r64(p + PP_VISIBLE) != 0) == visible { return }
+    k.w64(p + PP_VISIBLE, if visible { 1 } else { 0 })
+    redraw(v)
+    sync_page_timer(p)
+    let d = k.r64(p + PP_DELEGATE)
+    if objc.responds(d, objc.sel("pageControlProgressVisibilityDidChange:")) {
+        let _ = objc.retain(p)
+        let _ = guest.tell(d, "pageControlProgressVisibilityDidChange:", [p])
+        objc.release(p)
+    }
+}
+
+/// Seek and resume both start a fresh interval at the displayed fraction.
+priv fn start_interval(p: u64) needs { std.Unsafe } {
+    k.w64(p + PP_START, sched.now())
+    k.wf64(p + PP_BASE, k.rf64(p + PP_VALUE))
+}
+
+priv fn set_page_fraction(p: u64, value: f64) needs { guest.App } {
+    k.wf64(p + PP_VALUE, std.num.clamp(value, 0.0, 1.0))
+    start_interval(p)
+    redraw(k.r64(p + PP_VIEW))
+}
+
+priv fn page_changed(v: u64) needs { guest.App } {
+    let p = k.r64(v + PG_PROGRESS)
+    if p == 0 {
+        redraw(v)
+        return
+    }
+    let page = k.r64(v + PG_NOW)
+    let d = k.r64(p + PP_DELEGATE)
+    let initial = objc.sel("pageControlProgress:initialProgressForPage:")
+    if !objc.responds(d, initial) {
+        set_page_fraction(p, 0.0)
+        return
+    }
+    let _ = objc.retain(p)
+    let result = guest.ask(d, initial, [p, page], [])
+    if k.r64(p + PP_VIEW) == v && k.r64(v + PG_NOW) == page {
+        set_page_fraction(p, f32.from_bits(result.d[0].to_bits().to_u32()).to_f64())
+    }
+    objc.release(p)
+}
+
+// Only pages with overrides take space, as pairs of page number and seconds.
+priv fn page_duration(p: u64, page: u64) -> f64 needs { std.Unsafe } {
+    let at = p + PP_TIMES
+    for i in 0..(seq.len(at) / 2) {
+        if seq.get(at, i * 2) == page { return k.rf64(seq.slot(at, i * 2 + 1)) }
+    }
+    k.rf64(p + PP_PREFERRED)
+}
+
+priv fn set_page_duration(p: u64, page: u64, duration: f64) needs { std.Unsafe, k.Sys } {
+    let at = p + PP_TIMES
+    for i in 0..(seq.len(at) / 2) {
+        if seq.get(at, i * 2) == page {
+            if duration > 0.0 {
+                k.wf64(seq.slot(at, i * 2 + 1), duration)
+            } else {
+                seq.remove_at(at, i * 2)
+                seq.remove_at(at, i * 2)
+            }
+            return
+        }
+    }
+    if duration > 0.0 {
+        seq.push(at, page)
+        seq.push(at, duration.to_bits())
+    }
+}
+
+priv fn stop_page_timer(p: u64) needs { std.Unsafe, k.Sys } {
+    let job = k.r64(p + PP_JOB)
+    if job != 0 {
+        runloop.cancel(job)
+        k.w64(p + PP_JOB, 0)
+    }
+}
+
+priv fn sync_page_timer(p: u64) needs { guest.App } {
+    if p == 0 { return }
+    let v = k.r64(p + PP_VIEW)
+    if k.r64(p + PP_WANTED) == 0 || k.r64(p + PP_VISIBLE) == 0 || v == 0 || window_of(v) == 0 {
+        stop_page_timer(p)
+    } else if k.r64(p + PP_JOB) == 0 {
+        start_interval(p)
+        let tick = part.address(CONTROLS, CONTROL_TABLE, .TimerFrame)
+        k.w64(p + PP_JOB, runloop.after(toolkit.FRAME, runloop.FUNCTION, tick, p, toolkit.FRAME))
+    }
+}
+
+/// Draw at display cadence, but measure elapsed virtual time even if a frame was skipped.
+priv fn page_timer_frame(p: u64) needs { guest.App } {
+    let v = k.r64(p + PP_VIEW)
+    let job = k.r64(p + PP_JOB)
+    if v == 0 || job == 0 { return }
+    let page = k.r64(v + PG_NOW)
+    let duration = page_duration(p, page)
+    if duration <= 0.0 || k.r64(v + PG_COUNT) == 0 {
+        k.w64(p + PP_WANTED, 0)
+        stop_page_timer(p)
+        return
+    }
+    let elapsed = (sched.now() - k.r64(p + PP_START)).to_f64() / 1_000_000_000.0
+    let amount = std.num.min(1.0, k.rf64(p + PP_BASE) + elapsed / duration)
+    k.wf64(p + PP_VALUE, amount)
+    redraw(v)
+    // Any delegate or target can pause, move to another page or remove the progress.
+    let _ = objc.retain(v)
+    let _ = objc.retain(p)
+    let d = k.r64(p + PP_DELEGATE)
+    if objc.responds(d, objc.sel("pageControlTimerProgressDidChange:")) {
+        let _ = guest.tell(d, "pageControlTimerProgressDidChange:", [p])
+    }
+    if amount >= 1.0 && still_on_page(p, v, job, page) { finish_page(p, v, job, page) }
+    objc.release(p)
+    objc.release(v)
+}
+
+priv fn still_on_page(p: u64, v: u64, job: u64, page: u64) -> bool needs { std.Unsafe } {
+    k.r64(p + PP_JOB) == job && k.r64(p + PP_VIEW) == v && k.r64(v + PG_NOW) == page && k.rf64(p + PP_VALUE) >= 1.0
+}
+
+priv fn finish_page(p: u64, v: u64, job: u64, page: u64) needs { guest.App } {
+    let last = page + 1 >= k.r64(v + PG_COUNT)
+    let next = if last { 0 } else { page + 1 }
+    let advance = !last || k.r64(p + PP_RESETS) != 0
+    let d = k.r64(p + PP_DELEGATE)
+    if advance && objc.responds(d, objc.sel("pageControlTimerProgress:shouldAdvanceToPage:")) {
+        advance = flagged(guest.tell(d, "pageControlTimerProgress:shouldAdvanceToPage:", [p, next]))
+        if !still_on_page(p, v, job, page) { return }
+    }
+    if !advance || next >= k.r64(v + PG_COUNT) {
+        k.w64(p + PP_WANTED, 0)
+        stop_page_timer(p)
+    } else if next == page {
+        page_changed(v)
+    } else {
+        let _ = guest.tell(v, "setCurrentPage:", [next])
+        if k.r64(v + PG_NOW) == next { send_events(v, VALUE_CHANGED, 0) }
+    }
+}
