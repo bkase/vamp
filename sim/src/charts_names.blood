@@ -1,3 +1,4 @@
+/// Modified to accept a series projection on vertical and horizontal AreaPlot ranges.
 /// Every function of Swift Charts the app can link against, and what answers it; see
 /// [[swift.parts]]. The names leave out `_$$s6Charts`, unless they begin with an underscore.
 ///
@@ -390,7 +391,7 @@ pub const VIEWS: [(str, charts.views.Fn, u64); 138] = [
 ]
 
 /// Plots of functions and of whole columns.
-pub const PLOTS: [(str, charts.plots.Fn, u64); 78] = [
+pub const PLOTS: [(str, charts.plots.Fn, u64); 80] = [
     ("10NumberBinsV10startIndexSivg", .Bins(.Start), 0)
     ("10NumberBinsV10thresholdsACyxGSayxG_tcfC", .Bins(.Given), 0)
     ("10NumberBinsV10thresholdsSayxGvg", .Bins(.Thresholds), 0)
@@ -442,7 +443,9 @@ pub const PLOTS: [(str, charts.plots.Fn, u64); 78] = [
     ("8AreaPlotVA2A08FunctionbC7ContentVRszlE1x6yStart4yEnd6domain8functionACyAEGqd___qd_0_qd_1_SNySdGSgSdAG_SdAHtSdYbctcSyRd__SyRd_0_SyRd_1_r1_lufC", .Function(.Band, .Words), 0)
     ("8AreaPlotV_1x1y6series8stackingACyAA010VectorizedbC7ContentVyqd__GGqd___AA19PlottableProjectionVy7ElementQyd__qd_0_GAMyAOqd_1_GAMyAOqd_2_GAA18MarkStackingMethodVtcAJRszSkRd__AA0H0Rd_0_AaURd_1_AaURd_2_r2_lufC", .Plot, 17)
     ("8AreaPlotV_1x1y8stackingACyAA010VectorizedbC7ContentVyqd__GGqd___AA19PlottableProjectionVy7ElementQyd__qd_0_GALyANqd_1_GAA18MarkStackingMethodVtcAIRszSkRd__AA0G0Rd_0_AaSRd_1_r1_lufC", .Plot, 18)
+    ("8AreaPlotV_1x6yStart4yEnd6seriesACyAA010VectorizedbC7ContentVyqd__GGqd___AA19PlottableProjectionVy7ElementQyd__qd_1_GAMyAOqd_0_GAqMyAOqd_2_GtcAJRszSkRd__AA0I0Rd_0_AaSRd_1_AaSRd_2_r2_lufC", .Plot, 19)
     ("8AreaPlotV_1x6yStart4yEndACyAA010VectorizedbC7ContentVyqd__GGqd___AA19PlottableProjectionVy7ElementQyd__qd_1_GALyANqd_0_GAPtcAIRszSkRd__AA0H0Rd_0_AaQRd_1_r1_lufC", .Plot, 20)
+    ("8AreaPlotV_6xStart4xEnd1y6seriesACyAA010VectorizedbC7ContentVyqd__GGqd___AA19PlottableProjectionVy7ElementQyd__qd_0_GApMyAOqd_1_GAMyAOqd_2_GtcAJRszSkRd__AA0I0Rd_0_AaSRd_1_AaSRd_2_r2_lufC", .Plot, 21)
     ("8AreaPlotV_6xStart4xEnd1yACyAA010VectorizedbC7ContentVyqd__GGqd___AA19PlottableProjectionVy7ElementQyd__qd_0_GAoLyANqd_1_GtcAIRszSkRd__AA0H0Rd_0_AaQRd_1_r1_lufC", .Plot, 22)
     ("8DateBinsV10startIndexSivg", .Bins(.Start), 0)
     ("8DateBinsV10thresholdsACSay10Foundation0B0VG_tcfC", .Bins(.Given), 1)

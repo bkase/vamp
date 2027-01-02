@@ -1,6 +1,22 @@
+/// Modified to check both axes of a range plot with a series.
 /// The arithmetic of charts: rounded domains and ticks, scales, dates and curves. The numbers are
 /// those Apple's charts gave for the same data (`fixtures/swift/ChaNums`, `ChaDates`).
 namespace charts.tests
+
+test "a vectorized area range can name its series on either axis" {
+    for (label, columns) in [("1x6yStart4yEnd", "xyY"), ("6xStart4xEnd1y", "xXy")] {
+        for (tail, extra) in [("6seriesAC", "s"), ("AC", "")] {
+            let found = false
+            for (name, call, form) in charts.names.PLOTS {
+                if !name.starts_with("8AreaPlotV_$label$tail") { continue }
+                assert call is .Plot
+                assert charts.names.FORMS[form] == (charts.marks.AREA, "$columns$extra")
+                found = true
+            }
+            assert found
+        }
+    }
+}
 
 /// The domain and the ticks of an axis with bars up to `high`, as text.
 priv fn axis(low: f64, high: f64, w: charts.scales.Wish) -> str {
