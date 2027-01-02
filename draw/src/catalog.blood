@@ -8,6 +8,7 @@
 /// and a value. One tree says which number stands for the name of an asset; another has everything
 /// drawn for all numbers, a *rendition* for each scale, appearance, kind of device and so on. Its
 /// key has these properties, in an order that the catalog says.
+/// Modified to retain a HEIF source if a device catalog has no other picture.
 namespace draw.catalog
 
 // The properties of a key that matter here.
@@ -51,6 +52,9 @@ pub enum Asset {
     Picture { file: Vec<u8>, w: u64, h: u64, scale: f64, mode: Mode, cut: Option<Cut> }
     /// Any file, and what type its name said it has.
     Data { file: Vec<u8>, kind: str }
+    /// A catalog thinned for one device may have only the HEIF original.
+    /// Use a prepared picture when there is no rendition we can read.
+    Heif { file: Vec<u8>, scale: f64, mode: Mode }
     /// There is such an asset, but this file does not know how to read it: what kind it is.
     Unknown(str)
 }
@@ -71,12 +75,17 @@ pub fn find(name: str, dark: bool, read: (u64, u64) -> Vec<u8>) -> Option<Asset>
     }
     fit.sort_by { a, b => a.0.cmp(b.0) }
     let unknown: Option<str> = .None
+    let source: Option<Asset> = .None
     for (_, value) in fit {
         match s.asset(value, order, read)? {
             .Unknown(kind) => { if unknown is .None { unknown = .Some(kind) } }
+            .Heif { file, scale, mode } => {
+                if source is .None { source = .Some(.Heif { file, scale, mode }) }
+            }
             other => { return .Some(other) }
         }
     }
+    if source is .Some(_) { return source }
     if unknown is .Some(kind) { .Some(.Unknown(kind.clone())) } else { .None }
 }
 
@@ -135,6 +144,23 @@ pub fn names(read: (u64, u64) -> Vec<u8>) -> Vec<str> fails { draw.Malformed } {
     let s = Store.open(read)?
     let out: Vec<str> = []
     for (key, _) in s.tree("FACETKEYS", read)? { out.push(std.text.from_utf8_lossy(s.block(key, read)?)) }
+    out
+}
+
+/// For preparing images on the build machine. Include all scales and
+/// appearances, but skip unrelated pictures and opaque data assets.
+pub fn heif_files(read: (u64, u64) -> Vec<u8>) -> Vec<Vec<u8>> fails { draw.Malformed } {
+    let s = Store.open(read)?
+    let out: Vec<Vec<u8>> = []
+    for (_, value) in s.tree("RENDITIONS", read)? {
+        let head = s.piece(value, 28, read)?
+        if !is_at(head, 24, "FIEH") || !is_at(head, 0, "ISTC") { continue }
+        let b = s.block(value, read)?
+        let r = rendition(b)?
+        if r.layout == FILE || !is_at(b, r.body, "DWAR") { continue }
+        let file = data(b.view_of()[r.body..])?
+        if is_at(file, 4, "ftyp") { out.push(file) }
+    }
     out
 }
 
@@ -348,6 +374,7 @@ priv fn Store.asset(s: Store, value: u64, order: Vec<u64>, read: (u64, u64) -> V
             let (w, h) = draw.jpeg.size(file) ?? fail draw.Malformed {}
             return .Picture { file, w, h, scale, mode, cut: .None }
         }
+        if r.pixels == "FIEH" && is_at(file, 4, "ftyp") { return .Heif { file, scale, mode } }
         return .Unknown(turned(r.pixels))
     }
     if is_at(b, r.body, "MLEC") {

@@ -25,6 +25,7 @@
 ///                                          the assets of a catalog; the pictures are written as PNGs
 ///
 /// Fonts are read from `fonts/` in the current directory.
+/// Modified to identify HEIF-only catalog images.
 namespace draw.tool
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
@@ -321,6 +322,7 @@ priv fn catalog(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { s
                     std.sys.Fs.write("${args[2]}/$name-$look.png", draw.write_png(part.pixels, part.w, part.h))?
                 }
                 .Some(.Unknown(kind)) => std.sys.Stdio.write_out("$name, $look: cannot read $kind\n")?
+                .Some(.Heif { scale, file, .. }) => std.sys.Stdio.write_out("$name, $look: HEIF at $scale, ${file.len()} bytes\n")?
                 .Some(.Data { file, kind }) => std.sys.Stdio.write_out("$name, $look: a file of ${file.len()} bytes, $kind\n")?
                 .None => std.sys.Stdio.write_out("$name, $look: nothing\n")?
             }

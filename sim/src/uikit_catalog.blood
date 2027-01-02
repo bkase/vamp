@@ -1,5 +1,6 @@
 /// Pictures and colors the app names: in the asset catalogs of the app and of its packages, and as
 /// files beside them. Each is looked for once; what was found, or that nothing was, is remembered.
+/// Modified to use prepared images in HEIF-only catalogs.
 namespace uikit
 
 /// The picture `name` of a bundle, 0 for the app's own, borrowed, or 0. `+imageNamed:` answers the
@@ -139,6 +140,9 @@ priv fn asset(folder: str, name: str, dark: bool) -> Option<draw.catalog.Asset> 
         }
     }
     let _ = k.Sys.munmap(at, bytes)
+    if found is .Some(.Heif { file, scale, mode }) {
+        return .Some(catalog_heif.prepared(file, scale, mode))
+    }
     found
 }
 
