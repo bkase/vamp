@@ -7,6 +7,7 @@
 ///
 /// Making the list asks the app: its getters run on the host's stack, as in [[explore.look]], and must not
 /// wait for another thread. Whoever does not want what they may do besides makes the list in a copy.
+/// Modified to distinguish a search bar from the field inside it.
 namespace semtree
 
 pub struct SemNode {
@@ -547,6 +548,11 @@ priv fn ask_view(v: u64, mut n: SemNode) -> u64 needs { guest.App } {
         if n.value.is_empty() { n.value = if yes(v, "isSecureTextEntry") { dots(text) } else { text.clone() } }
         // What it shows is its value; its name is only what the app calls it.
         if n.label == text || n.label == n.placeholder { n.label = says(v, "accessibilityLabel") }
+        // The default label of a search field stays the placeholder while typing.
+        if part.is(v, "UISearchTextField") {
+            n.placeholder = says(v, "placeholder")
+            if n.label.is_empty() { n.label = n.placeholder.clone() }
+        }
     }
     if part.is(v, "UIControl") && yes(v, "isSelected") || (part.is(v, "UITableViewCell") || part.is(v, "UICollectionViewCell")) && yes(v, "isSelected") { traits |= layer.TRAIT_SELECTED }
     traits
@@ -689,9 +695,11 @@ priv fn place_of(e: u64, l: u64, depth: u64) -> geo.Rect needs { guest.App } {
 
 // ---- roles ----
 
-const VIEWS: [(str, str); 26] = [
+// A UISearchBar is a container. Its identifier belongs to it, and its
+// editable child is the only search field in the bar.
+const VIEWS: [(str, str); 25] = [
     ("UISwitch", "switch"), ("UISlider", "slider"), ("UIStepper", "stepper"), ("UISegmentedControl", "segmented"), ("UIPageControl", "pageindicator"), ("UIDatePicker", "picker"), ("UIPickerView", "picker")
-    ("UISearchBar", "searchfield"), ("UISearchTextField", "searchfield"), ("UITextField", "textfield"), ("UITextView", "textview"), ("UIButton", "button"), ("UITableViewCell", "cell"), ("UICollectionViewCell", "cell")
+    ("UISearchTextField", "searchfield"), ("UITextField", "textfield"), ("UITextView", "textview"), ("UIButton", "button"), ("UITableViewCell", "cell"), ("UICollectionViewCell", "cell")
     ("UITableView", "table"), ("UICollectionView", "collection"), ("UINavigationBar", "navigationbar"), ("UITabBar", "tabbar"), ("UIToolbar", "toolbar"), ("UIProgressView", "progress"), ("UIActivityIndicatorView", "progress")
     ("WKWebView", "webview"), ("UILabel", "text"), ("UIImageView", "image"), ("UIScrollView", "scrollview"), ("UIWindow", "window")
 ]

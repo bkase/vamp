@@ -4,6 +4,7 @@
 /// application and its window around everything, types of elements instead of roles, and the keyboard. A query
 /// is a list of [[Step]]s from the application on; [[find]] takes them one after the other. Queries are looked
 /// up only when somebody wants to know something about their elements, and every time anew.
+/// Modified to keep search fields out of ordinary text field queries.
 namespace kits.xcui
 
 // XCUIElementType, with the numbers that apps are compiled with.
@@ -130,7 +131,7 @@ fn types_of(n: nav.SemNode, inside: Option<nav.Role>) -> Vec<u64> {
         .Link => [LINK]
         .Heading | .Text => [STATIC_TEXT]
         // The phone does not say whether there is room for more than one line.
-        .Field => if n.traits.any({ t => t == "search_field" }) { [SEARCH_FIELD, TEXT_FIELD] } else { [TEXT_FIELD, TEXT_VIEW] }
+        .Field => if n.traits.any({ t => t == "search_field" }) { [SEARCH_FIELD] } else { [TEXT_FIELD, TEXT_VIEW] }
         .SecureField => [SECURE_TEXT_FIELD]
         .Toggle => [SWITCH, TOGGLE]
         .Slider => [SLIDER]
