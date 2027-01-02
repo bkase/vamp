@@ -1,3 +1,4 @@
+/// Modified to expose the shared background properties of a bar button item.
 /// Most Objective-C properties only keep a value and ask for a redraw. This table lists them;
 /// each row becomes a getter and a setter, and the object's `dealloc` lets go of what the rows
 /// of its class hold.
@@ -29,7 +30,7 @@ pub enum Kind {
 
 /// Class, name of the getter, offset in the object, kind, and what a change asks for. A row
 /// without a name only says that the object holds something there.
-const TABLE: [(str, str, u64, Kind, uikit.After); 958] = [
+const TABLE: [(str, str, u64, Kind, uikit.After); 960] = [
     ("CALayer", "contentsGravity", graphics.L_GRAVITY, .Object, .Layer)
     ("CALayer", "contentsScale", graphics.L_SCALE, .Double, .Layer)
     ("CALayer", "", graphics.L_MASK, .Object, .Nothing)
@@ -680,6 +681,8 @@ const TABLE: [(str, str, u64, Kind, uikit.After); 958] = [
     ("UIBarButtonItem", "tintColor", uikit.BI_TINT, .Object, .Bar)
     ("UIBarButtonItem", "menu", uikit.BI_MENU, .Object, .Bar)
     ("UIBarButtonItem", "width", uikit.BI_WIDTH, .Double, .Bar)
+    ("UIBarButtonItem", "hidesSharedBackground", uikit.BI_HIDES_BACKGROUND, .Bool, .Bar)
+    ("UIBarButtonItem", "sharesBackground", uikit.BI_SHARES_BACKGROUND, .Bool, .Bar)
     ("UITabBarItem", "selectedImage", uikit.BI_CHOSEN_IMAGE, .Object, .Bar)
     ("UITabBarItem", "badgeValue", uikit.BI_BADGE, .Copied, .Bar)
     ("UITabBarItem", "badgeColor", uikit.BI_BADGE_COLOR, .Object, .Bar)
