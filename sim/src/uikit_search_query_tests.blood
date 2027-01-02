@@ -1,0 +1,42 @@
+namespace uikit
+
+test "a UIKit search bar contributes just its editable search field" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let _ = objc.pool_push()
+            let screen = layer.new(0, world.static_str("Screen"))
+            layer.frame(screen, 0.0, 0.0, toolkit.WIDTH, toolkit.HEIGHT)
+            layer.set_root(screen)
+            let bar = new_view("UISearchBar", geo.rect(0.0, 100.0, 375.0, 56.0))
+            layer.add(screen, record_of(bar))
+            let _ = guest.tell(bar, "setAccessibilityIdentifier:", [foundation.string("region")])
+            let _ = guest.tell(bar, "setPlaceholder:", [foundation.string("Find a region")])
+            let field = guest.tell(bar, "searchTextField", [])
+            let _ = guest.tell(field, "setAccessibilityIdentifier:", [foundation.string("query")])
+            layout_search(bar)
+            let _ = guest.tell(field, "setText:", [foundation.string("North")])
+            let tree = semtree.told(semtree.nodes()).tree
+            let query = kits.xcui.screen_of(move tree, "", 0.0)
+            let edits = kits.xcui.find(query, [.Inside(kits.xcui.SEARCH_FIELD)])
+            probe.must("one search field", edits.len() == 1)
+            probe.must("no ordinary text fields", kits.xcui.find(query, [.Inside(kits.xcui.TEXT_FIELD)]).is_empty())
+            probe.must("label stays the placeholder", query.all[edits[0]].label == "Find a region")
+            probe.must("placeholder", query.all[edits[0]].placeholder == "Find a region")
+            probe.must("field keeps its identifier", query.all[edits[0]].id == "query")
+            probe.must("field has the typed text", query.all[edits[0]].value == "North")
+            let bars = kits.xcui.find(query, [.Inside(kits.xcui.OTHER), .Called { kind: kits.xcui.OTHER, word: "region" }])
+            probe.must("bar keeps its own identifier", bars.len() == 1)
+            probe.must("field is a descendant of the bar", query.all[edits[0]].parent == .Some(bars[0]))
+            let _ = guest.tell(field, "setAccessibilityLabel:", [foundation.string("Destination")])
+            let other = new_view("UITextField", geo.rect(12.0, 200.0, 300.0, 44.0))
+            layer.add(screen, record_of(other))
+            let next = semtree.told(semtree.nodes()).tree
+            let updated = kits.xcui.screen_of(move next, "", 0.0)
+            let named = kits.xcui.find(updated, [.Inside(kits.xcui.SEARCH_FIELD), .Called { kind: kits.xcui.SEARCH_FIELD, word: "Destination" }])
+            probe.must("explicit label wins", named.len() == 1)
+            probe.must("ordinary field still found", kits.xcui.find(updated, [.Inside(kits.xcui.TEXT_FIELD)]).len() == 1)
+            probe.leave()
+        }
+    } }
+}
