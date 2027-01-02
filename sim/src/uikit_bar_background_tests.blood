@@ -1,0 +1,32 @@
+namespace uikit
+
+test "bar buttons can hide a background independently of sharing it" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let cls = part.class("UIBarButtonItem")
+            let a = guest.tell(guest.tell(cls, "alloc", []), "init", [])
+            let b = guest.tell(guest.tell(cls, "alloc", []), "initWithTitle:style:target:action:", [foundation.string("Edit"), 0, 0, 0])
+            for i in [a, b] {
+                probe.must("visible by default", guest.tell(i, "hidesSharedBackground", []) == 0)
+                probe.must("shares by default", guest.tell(i, "sharesBackground", []) == 1)
+            }
+            let _ = guest.tell(a, "setHidesSharedBackground:", [1])
+            probe.must("hidden", guest.tell(a, "hidesSharedBackground", []) == 1)
+            probe.must("still shares", guest.tell(a, "sharesBackground", []) == 1)
+            let _ = guest.tell(a, "setSharesBackground:", [0])
+            let _ = guest.tell(a, "setHidesSharedBackground:", [0])
+            probe.must("separate", guest.tell(a, "sharesBackground", []) == 0)
+            probe.must("other item unchanged", guest.tell(b, "sharesBackground", []) == 1)
+            let flexible = guest.tell(cls, "flexibleSpaceItem", [])
+            let fixed = guest.tell(guest.tell(cls, "alloc", []), "initWithBarButtonSystemItem:target:action:", [FIXED - 1, 0, 0])
+            for space in [flexible, fixed] {
+                probe.must("spaces start hidden", guest.tell(space, "hidesSharedBackground", []) == 1)
+                probe.must("spaces still share", guest.tell(space, "sharesBackground", []) == 1)
+                let _ = guest.tell(space, "setHidesSharedBackground:", [0])
+                probe.must("space can change", guest.tell(space, "hidesSharedBackground", []) == 0)
+            }
+            probe.leave()
+        }
+    } }
+}

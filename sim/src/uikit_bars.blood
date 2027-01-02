@@ -1,3 +1,4 @@
+/// Modified to track the visibility and sharing of each button's background.
 /// Bars and the controllers that own them: UINavigationController and its stack, the navigation
 /// bar with large titles, UITabBarController, toolbars, and the items they all show.
 ///
@@ -129,7 +130,9 @@ const BI_BADGE_COLOR: u64 = 144
 const BI_IDENT: u64 = 152
 /// How its words look: usually, chosen or pressed, and when it is off.
 const BI_TEXT: u64 = 160
-const BI_BYTES: u64 = 184
+const BI_HIDES_BACKGROUND: u64 = 184
+const BI_SHARES_BACKGROUND: u64 = 192
+const BI_BYTES: u64 = 200
 
 // UIBarAppearance.
 const BA_COLOR: u64 = 8
@@ -338,9 +341,18 @@ priv fn tab_item(c: u64) -> u64 needs { guest.App } {
 /// The items an app's controller shows, which it may keep in a place of its own.
 priv fn nav_item_of(c: u64) -> u64 needs { guest.App } { if overrides(c, "UIViewController", "navigationItem") { guest.tell(c, "navigationItem", []) } else { nav_item(c) } }
 priv fn tab_item_of(c: u64) -> u64 needs { guest.App } { if overrides(c, "UIViewController", "tabBarItem") { guest.tell(c, "tabBarItem", []) } else { tab_item(c) } }
+priv fn start_item(i: u64) needs { std.Unsafe } {
+    k.w64(i + BI_ENABLED, 1)
+    k.w64(i + BI_SHARES_BACKGROUND, 1)
+}
+/// Spaces have no visible background by default, but still allow sharing.
+priv fn system_item(i: u64, system: u64) needs { std.Unsafe } {
+    k.w64(i + BI_SYSTEM, system)
+    if system == FIXED || system == FLEXIBLE { k.w64(i + BI_HIDES_BACKGROUND, 1) }
+}
 priv fn new_item_of(cls: str) -> u64 needs { std.Unsafe, k.Sys } {
     let i = part.new(cls)
-    k.w64(i + BI_ENABLED, 1)
+    start_item(i)
     i
 }
 priv fn new_bar_item(title: u64, image: u64, target: u64, action: u64) -> u64 needs { guest.App } {
@@ -349,7 +361,7 @@ priv fn new_bar_item(title: u64, image: u64, target: u64, action: u64) -> u64 ne
     i
 }
 priv fn set_bar_item(i: u64, title: u64, image: u64, target: u64, action: u64) needs { guest.App } {
-    k.w64(i + BI_ENABLED, 1)
+    start_item(i)
     k.w64(i + BI_TITLE, props.copied(title))
     k.w64(i + BI_IMAGE, objc.retain(image))
     let _ = objc.store_weak(i + BI_TARGET, target)
@@ -1748,7 +1760,7 @@ priv fn bar_call(index: u64, f: frame.Frame) needs { guest.App } {
         }
         .ItemInit => k.w64(o + NI_TITLE, props.copied(f.x(2)))
         .PlainItem => {
-            k.w64(o + BI_ENABLED, 1)
+            start_item(o)
             f.ret(o)
         }
         .Groups(at) => f.ret(item_groups(o, at))
@@ -1792,11 +1804,11 @@ priv fn bar_call(index: u64, f: frame.Frame) needs { guest.App } {
         }
         .ButtonInitSystem => {
             set_bar_item(o, 0, 0, f.x(3), f.x(4))
-            k.w64(o + BI_SYSTEM, f.x(2) + 1)
+            system_item(o, f.x(2) + 1)
         }
         .ButtonSystemNew => {
             set_bar_item(o, 0, 0, 0, 0)
-            k.w64(o + BI_SYSTEM, f.x(2) + 1)
+            system_item(o, f.x(2) + 1)
             k.w64(o + BI_PRIMARY, objc.retain(f.x(3)))
         }
         .ButtonInitView => {
@@ -1816,7 +1828,7 @@ priv fn bar_call(index: u64, f: frame.Frame) needs { guest.App } {
         .ButtonFlexible | .ButtonFixed => {
             let i = new_item_of("UIBarButtonItem")
             let flexible = BAR_TABLE[index].1 == .ButtonFlexible
-            k.w64(i + BI_SYSTEM, if flexible { FLEXIBLE } else { FIXED })
+            system_item(i, if flexible { FLEXIBLE } else { FIXED })
             if !flexible { k.wf64(i + BI_WIDTH, f.d(0)) }
             f.ret(objc.autorelease(i))
         }
