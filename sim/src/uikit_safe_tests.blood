@@ -1,0 +1,49 @@
+namespace uikit
+
+/// A fixed container can own constraints and also be mentioned by ones
+/// held by its parent. Changing its guide can move controls in both.
+priv fn pinned(parent: u64, safe: u64, side: u64) -> u64 needs { guest.App } {
+    let v = new_view("UIView", geo.ZERO)
+    add_view(parent, v)
+    set_auto(v, true)
+    activate(new_constraint(v, side, 1, safe, side, 1.0, if side == LEFT { 24.0 } else { -24.0 }))
+    activate(new_constraint(v, TOP, 1, parent, TOP, 1.0, 120.0))
+    activate(new_constraint(v, WIDTH, 1, 0, 0, 1.0, 98.0))
+    activate(new_constraint(v, HEIGHT, 1, 0, 0, 1.0, 42.0))
+    objc.autorelease(v)
+}
+
+test "a fixed view's safe area guide moves constraints inside and beside it" {
+    provide { std.Unsafe, std.os.Libc, std.sys.Host } { provide { k.Sys, k.Call } {
+        if probe.enter() {
+            let _ = sched.enter_main()
+            let pool = objc.pool_push()
+            let w = new_view("UIWindow", geo.rect(0.0, 0.0, toolkit.WIDTH, toolkit.HEIGHT))
+            let c = guest.tell(guest.tell(part.class("UIViewController"), "alloc", []), "init", [])
+            let _ = guest.tell(w, "setRootViewController:", [c])
+            let _ = guest.tell(w, "makeKeyAndVisible", [])
+            let root = controller_view(c)
+            let box = new_view("UIView", bounds_of(root))
+            add_view(root, box)
+            let safe = guest.tell(box, "safeAreaLayoutGuide", [])
+            let inside = pinned(box, safe, LEFT)
+            let beside = pinned(root, safe, RIGHT)
+            update()
+            let was = frame_in(box)
+            let right = was.w - 122.0
+            probe.must("both begin at the edges", frame_in(inside).x == 24.0 && frame_in(beside).x == right)
+            for (left, end) in [(160.0f64, 0.0f64), (0.0, 160.0), (0.0, 0.0)] {
+                let _ = guest.ask(c, objc.sel("setAdditionalSafeAreaInsets:"), [], [0.0, left, 0.0, end])
+                update()
+                probe.must("the container stays put", frame_in(box) == was)
+                probe.must("the child follows the left inset", frame_in(inside).x == 24.0 + left)
+                probe.must("its sibling follows the right inset", frame_in(beside).x == right - end)
+            }
+            objc.release(box)
+            objc.release(c)
+            objc.release(w)
+            objc.pool_pop(pool)
+            probe.leave()
+        }
+    } }
+}

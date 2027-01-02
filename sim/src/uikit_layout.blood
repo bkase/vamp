@@ -6,6 +6,7 @@
 /// the content of a table cell. The numbers are positions and sizes in the root's coordinates.
 /// A fixed view inside a scope is a constant there and the root of a scope of its own, unless a
 /// constraint reaches through it; then it is absorbed, and both scopes are solved as one.
+/// Modified to lay out both users of a guide when the safe area changes.
 namespace uikit
 
 // NSLayoutConstraint. The items are not retained: a view takes its constraints with it.
@@ -309,7 +310,14 @@ priv fn check_safe(v: u64) needs { guest.App } {
     if new == geo.read_insets(v + V_SAFE) { return }
     geo.write_insets(v + V_SAFE, new)
     for s in seq.items(v + V_SUBS) { wants(s, CHECK_SAFE, CHILD_NEEDS) }
-    if k.r64(v + V_GUIDE_SAFE) != 0 || k.r64(v + V_GUIDE_MARGIN) != 0 || k.r64(v + V_GUIDE_READ) != 0 || k.r64(v + V_GUIDE_KEYS) != 0 { scope_changed(if has(v, AUTO) { v } else { held_scope(v) }) }
+    if k.r64(v + V_GUIDE_SAFE) != 0 || k.r64(v + V_GUIDE_MARGIN) != 0 || k.r64(v + V_GUIDE_READ) != 0 || k.r64(v + V_GUIDE_KEYS) != 0 {
+        // A fixed view holds constraints for its children, but a sibling
+        // can also be pinned to its guide in the surrounding scope.
+        let own = held_scope(v)
+        let around = item_scope(v)
+        wants(own, SCOPE_DIRTY, CHILD_NEEDS)
+        if around != own { wants(around, SCOPE_DIRTY, CHILD_NEEDS) }
+    }
     if is_scroll(v) { insets_changed(v) }
     needs_layout(v)
     let _ = guest.tell(v, "safeAreaInsetsDidChange", [])
